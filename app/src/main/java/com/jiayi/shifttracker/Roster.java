@@ -1,0 +1,87 @@
+package com.jiayi.shifttracker;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** Shifts by date, plus dates marked as public holidays by hand. Pure Java. */
+public final class Roster {
+    public static final class Shift {
+        public final LocalDate date;
+        public final String type;
+        public final boolean ph;
+        Shift(LocalDate date, String type, boolean ph) { this.date = date; this.type = type; this.ph = ph; }
+        public boolean work() { return Pay.isWork(type); }
+        /** DAY 9am to 9pm, NIGHT 9pm to 9am the next morning. */
+        public LocalDateTime start() { return date.atTime(Pay.isNight(type) ? LocalTime.of(21, 0) : LocalTime.of(9, 0)); }
+        public LocalDateTime end() { return start().plusHours(12); }
+        public long cents(Pay pay) { return pay.shiftCents(type, ph); }
+    }
+
+    private final Map<LocalDate, String> types;
+    private final Set<LocalDate> marked;
+
+    public Roster(Map<LocalDate, String> types, Set<LocalDate> marked) { this.types = types; this.marked = marked; }
+
+    public boolean isHoliday(LocalDate d) { return marked.contains(d) || Holidays.is(d); }
+
+    public Shift at(LocalDate d) {
+        String t = types.get(d);
+        if (t == null) return null;
+        return new Shift(d, t, Pay.isWork(t) && isHoliday(d));
+    }
+
+    /** Shifts and leave starting from first to last inclusive, in date order. */
+    public List<Shift> between(LocalDate first, LocalDate last) {
+        List<Shift> out = new ArrayList<>();
+        for (LocalDate d = first; !d.isAfter(last); d = d.plusDays(1)) {
+            Shift s = at(d);
+            if (s != null) out.add(s);
+        }
+        return out;
+    }
+
+    public Shift current(LocalDateTime now) {
+        for (LocalDate d = now.toLocalDate().minusDays(1); !d.isAfter(now.toLocalDate()); d = d.plusDays(1)) {
+            Shift s = at(d);
+            if (s != null && s.work() && !now.isBefore(s.start()) && now.isBefore(s.end())) return s;
+        }
+        return null;
+    }
+
+    public Shift next(LocalDateTime now) {
+        for (LocalDate d = now.toLocalDate(); d.isBefore(now.toLocalDate().plusDays(62)); d = d.plusDays(1)) {
+            Shift s = at(d);
+            if (s != null && s.work() && s.start().isAfter(now)) return s;
+        }
+        return null;
+    }
+
+    public Shift lastEnded(LocalDateTime now) {
+        for (LocalDate d = now.toLocalDate(); d.isAfter(now.toLocalDate().minusDays(120)); d = d.minusDays(1)) {
+            Shift s = at(d);
+            if (s != null && s.work() && !s.end().isAfter(now)) return s;
+        }
+        return null;
+    }
+
+    /** Pay for shifts in the cycle holding day that have ended by now. */
+    public long earnedCents(Pay pay, LocalDate day, LocalDateTime now) {
+        long sum = 0;
+        for (Shift s : between(Pay.cycleStart(day), Pay.cycleEnd(day))) {
+            if (s.work() && !s.end().isAfter(now)) sum += s.cents(pay);
+        }
+        return sum;
+    }
+
+    /** Pay for every shift in the cycle holding day, done or not. */
+    public long scheduledCents(Pay pay, LocalDate day) {
+        long sum = 0;
+        for (Shift s : between(Pay.cycleStart(day), Pay.cycleEnd(day))) if (s.work()) sum += s.cents(pay);
+        return sum;
+    }
+}

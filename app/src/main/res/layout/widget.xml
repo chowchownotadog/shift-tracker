@@ -1,0 +1,17 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="8dp" android:background="@drawable/w_bg_light">
+    <LinearLayout android:id="@+id/header" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="6dp" android:paddingEnd="2dp">
+        <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:text="SHIFT TRACKER" android:textStyle="bold"
+            android:letterSpacing="0.08" android:textSize="11sp" android:paddingTop="4dp" android:paddingBottom="4dp"/>
+        <TextView android:id="@+id/refresh" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="⟳" android:textSize="18sp" android:paddingStart="12dp" android:paddingEnd="8dp"
+            android:paddingTop="2dp" android:paddingBottom="2dp"/>
+    </LinearLayout>
+    <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:divider="@null" android:dividerHeight="0dp"/>
+    <TextView android:id="@+id/updated" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="end" android:textSize="10sp" android:paddingTop="4dp" android:paddingEnd="6dp"/>
+</LinearLayout>

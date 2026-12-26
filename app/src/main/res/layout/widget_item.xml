@@ -1,0 +1,14 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="3dp" android:paddingBottom="3dp">
+    <LinearLayout android:id="@+id/box" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="12dp" android:background="@drawable/w_card_light">
+        <TextView android:id="@+id/label" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textStyle="bold" android:letterSpacing="0.06" android:textSize="10sp"/>
+        <TextView android:id="@+id/big" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textStyle="bold" android:textSize="24sp"/>
+        <TextView android:id="@+id/small" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="12sp"/>
+        <Chronometer android:id="@+id/timer" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textStyle="bold" android:textSize="20sp" android:fontFeatureSettings="tnum"/>
+    </LinearLayout>
+</FrameLayout>
