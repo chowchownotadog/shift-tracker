@@ -444,14 +444,34 @@ public class MainActivity extends Activity {
         TextView g = text(Pay.money(pay.basicCents() + earned), 34, BRAND);
         g.setTypeface(null, Typeface.BOLD);
         hero.addView(g);
-        hero.addView(text("Basic " + Pay.money(pay.basicCents()) + " + shifts " + Pay.money(earned), 14, INK));
-        hero.addView(text("Shifts done: " + done + " of " + work, 14, INK));
         if (all != earned) hero.addView(text("If every scheduled shift is worked: " + Pay.money(pay.basicCents() + all), 13, MUTED));
         LocalDate payday = ce.withDayOfMonth(27);
         long days = ChronoUnit.DAYS.between(now.toLocalDate(), payday);
         hero.addView(text("Payday " + payday.format(DAY) + (days > 0 ? " · in " + days + (days == 1 ? " day" : " days")
                 : days == 0 ? " · today" : " · paid"), 13, MUTED));
         body.addView(hero);
+
+        LinearLayout pair = row();
+        LinearLayout split = card(CARD);
+        split.addView(label("BASIC + SHIFTS"));
+        TextView sb = text(Pay.money(pay.basicCents()), 18, INK);
+        sb.setTypeface(null, Typeface.BOLD);
+        split.addView(sb);
+        split.addView(text("+ " + Pay.money(earned) + " shifts", 14, BRAND));
+        LinearLayout doneCard = card(CARD);
+        doneCard.addView(label("SHIFTS DONE"));
+        TextView dn = text(done + " of " + work, 18, INK);
+        dn.setTypeface(null, Typeface.BOLD);
+        doneCard.addView(dn);
+        int left = work - done;
+        doneCard.addView(text(left == 0 ? "all done" : left + " to go", 14, MUTED));
+        LinearLayout.LayoutParams lpL = new LinearLayout.LayoutParams(0, -1, 1);
+        lpL.rightMargin = dp(6);
+        LinearLayout.LayoutParams lpR = new LinearLayout.LayoutParams(0, -1, 1);
+        lpR.leftMargin = dp(6);
+        pair.addView(split, lpL);
+        pair.addView(doneCard, lpR);
+        body.addView(pair, gap());
 
         TextView h = label("SHIFTS · TAP ONE FOR THE BREAKDOWN");
         h.setPadding(dp(4), dp(16), 0, dp(6));
@@ -656,7 +676,7 @@ public class MainActivity extends Activity {
         LinearLayout about = card(CARD);
         about.addView(label("ABOUT"));
         about.addView(text("Shift Tracker 1.0 · Singapore public holidays from MOM built in for 2026 and 2027. "
-                + "A holiday on a Sunday also makes the Monday a holiday. Your shifts are saved on this phone only.", 13, MUTED));
+                + "A holiday on a Sunday pays PH rates on the Sunday; the Monday after is a normal day. Your shifts are saved on this phone only.", 13, MUTED));
         body.addView(about, gap());
     }
 

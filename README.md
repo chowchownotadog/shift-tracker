@@ -3,7 +3,7 @@
 Android app (APK + home-screen widget) for rotating 12-hour shifts in Singapore. Tracks shifts and works out pay in SGD.
 
 - Shifts are saved inside the app (no phone calendar). Pick a shift per day, or repeat a pattern for 4–26 weeks.
-- Singapore public holidays from MOM for 2026 and 2027 are built in. A holiday on a Sunday also makes the Monday a holiday. Any day can be marked as a public holiday by hand.
+- Singapore public holidays from MOM for 2026 and 2027 are built in. A holiday on a Sunday pays PH rates on the Sunday; the Monday after pays normal rates. Any day can be marked as a public holiday by hand.
 - Pay cycle 16th to 15th by shift start date; payday the 27th. Gross = basic + shifts that have ended.
 - Rates are editable in the app.
 

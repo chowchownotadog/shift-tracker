@@ -32,11 +32,16 @@ public class PayTest {
         eq("$2000.00", Pay.money(pay.basicCents()));
         eq("$1234.56", Pay.money(123456));
 
-        // Holidays 2027 from MOM, Sunday -> Monday in lieu
-        eq(true, Holidays.is(LocalDate.of(2027, 2, 8)));
+        // Holidays from MOM. Sunday holiday is PH; the Monday after pays normal
+        eq(true, Holidays.is(LocalDate.of(2027, 2, 7)));    // CNY, Sunday
+        eq(false, Holidays.is(LocalDate.of(2027, 2, 8)));   // Monday after: normal
+        eq(true, Holidays.is(LocalDate.of(2026, 5, 31)));   // Vesak, Sunday
+        eq(false, Holidays.is(LocalDate.of(2026, 6, 1)));
+        eq(false, Holidays.is(LocalDate.of(2026, 11, 9)));
         eq(true, Holidays.is(LocalDate.of(2027, 10, 28)));
         eq(false, Holidays.is(LocalDate.of(2027, 5, 3)));   // Labour Day is a Saturday: no Monday
-        eq(true, Holidays.is(LocalDate.of(2026, 8, 10)));
+        eq(true, Holidays.is(LocalDate.of(2026, 8, 9)));
+        eq(false, Holidays.is(LocalDate.of(2026, 8, 10)));
         eq(false, Holidays.is(LocalDate.of(2026, 12, 24)));
 
         // Cycle and payday

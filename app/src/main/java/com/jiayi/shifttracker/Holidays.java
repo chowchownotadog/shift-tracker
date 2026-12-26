@@ -1,11 +1,10 @@
 package com.jiayi.shifttracker;
 
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Singapore public holidays from MOM. A holiday on a Sunday makes the Monday a holiday too. Pure Java. */
+/** Singapore public holidays from MOM. No Monday in lieu. Pure Java. */
 public final class Holidays {
     private static final Map<LocalDate, String> LIST = new HashMap<>();
 
@@ -36,16 +35,8 @@ public final class Holidays {
         add("2027-12-25", "Christmas Day");
     }
 
-    /** Holiday name, "<name> (in lieu)" for the Monday after a Sunday holiday, or null. */
-    public static String name(LocalDate d) {
-        String n = LIST.get(d);
-        if (n != null) return n;
-        if (d.getDayOfWeek() == DayOfWeek.MONDAY) {
-            String sunday = LIST.get(d.minusDays(1));
-            if (sunday != null) return sunday + " (in lieu)";
-        }
-        return null;
-    }
+    /** Holiday name, or null. A holiday on a Sunday stays on the Sunday; the Monday after is a normal day. */
+    public static String name(LocalDate d) { return LIST.get(d); }
 
     public static boolean is(LocalDate d) { return name(d) != null; }
 
