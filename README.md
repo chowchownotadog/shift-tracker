@@ -21,4 +21,4 @@ A public holiday adds 2 to the multiplier (Off OT 1.5 → 3.5, Rest OT 2 → 4, 
 
 ## Build
 - Tests: `javac -encoding UTF-8 -d out app/src/main/java/com/jiayi/shifttracker/{Pay,Holidays,Roster}.java test/PayTest.java && java -cp out PayTest`
-- APK: `gradle :app:assembleDebug` (Gradle 8.7, JDK 17). GitHub Actions builds it on every push to `main`; download it from the run's artifacts.
+- APK: GitHub Actions runs the pay tests, builds a signed release APK on every push to `main`, and attaches it to the release for that version (Releases page). It is signed with a fixed key kept in the repo secrets `SIGNING_KEYSTORE_B64` and `SIGNING_PASSWORD`, so new versions install over old ones and keep your shifts. Local builds: `gradle :app:assembleDebug` (Gradle 8.7, JDK 17).

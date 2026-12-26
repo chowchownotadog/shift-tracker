@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,8 +21,26 @@ jobs:
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.7'
-      - run: gradle :app:assembleDebug --no-daemon
+      - name: Build signed APK
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          echo "$SIGNING_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          export SIGNING_KEYSTORE="$RUNNER_TEMP/release.p12"
+          gradle :app:assembleRelease --no-daemon
+          V=$(grep -oP "versionName '\K[^']+" app/build.gradle)
+          echo "V=$V" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/release/app-release.apk "shift-tracker-$V.apk"
+          rm -f "$RUNNER_TEMP/release.p12"
       - uses: actions/upload-artifact@v4
         with:
           name: shift-tracker-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: shift-tracker-*.apk
+      - name: Attach APK to release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "v$V" >/dev/null 2>&1 || gh release create "v$V" --target "$GITHUB_SHA" --title "Shift Tracker $V" --notes "Signed with the app's fixed key, so it installs over earlier versions from 1.2 on."
+          gh release upload "v$V" "shift-tracker-$V.apk" --clobber
