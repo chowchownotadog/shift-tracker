@@ -84,6 +84,7 @@ public class ShiftWidget extends AppWidgetProvider {
             Roster.Shift target = cur != null ? cur : coming;
             s.setTextViewText(R.id.label, cur != null ? "ON SHIFT" : "NOW");
             s.setTextViewText(R.id.big, cur != null ? cur.type : "REST");
+            s.setTextViewTextSize(R.id.big, TypedValue.COMPLEX_UNIT_SP, 30 * k);
             if (cur != null) {
                 // What this shift pays, PH rate already included; no "PH" tag.
                 s.setViewVisibility(R.id.side, View.VISIBLE);
