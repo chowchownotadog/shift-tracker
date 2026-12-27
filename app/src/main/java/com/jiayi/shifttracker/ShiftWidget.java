@@ -104,6 +104,7 @@ public class ShiftWidget extends AppWidgetProvider {
             s.setTextViewText(R.id.label, "CYCLE GROSS · " + Pay.cycleLabel(today));
             s.setTextViewText(R.id.big, Pay.money(pay.basicCents() + earned));
             s.setTextColor(R.id.big, accent);
+            s.setTextViewTextSize(R.id.big, TypedValue.COMPLEX_UNIT_SP, 30 * k);
             s.setTextViewText(R.id.small, "Basic " + Pay.money(pay.basicCents()) + " + shifts " + Pay.money(earned));
             items.addItem(1, s);
         }
@@ -169,6 +170,8 @@ public class ShiftWidget extends AppWidgetProvider {
         s.setTextViewTextSize(R.id.small, TypedValue.COMPLEX_UNIT_SP, 12 * k);
         s.setTextViewTextSize(R.id.timer, TypedValue.COMPLEX_UNIT_SP, 20 * k);
         s.setViewVisibility(R.id.timer, View.GONE);
+        // Rows get recycled: reset what other rows hide, or the cycle total can vanish.
+        s.setViewVisibility(R.id.big, View.VISIBLE);
         s.setOnClickFillInIntent(R.id.box, new Intent());
         return s;
     }
