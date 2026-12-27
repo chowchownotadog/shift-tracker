@@ -84,6 +84,11 @@ public class ShiftWidget extends AppWidgetProvider {
             Roster.Shift target = cur != null ? cur : coming;
             s.setTextViewText(R.id.label, cur != null ? "ON SHIFT" : "NOW");
             s.setTextViewText(R.id.big, cur != null ? cur.type : "REST");
+            if (cur != null) {
+                // What this shift pays, PH rate already included; no "PH" tag.
+                s.setViewVisibility(R.id.side, View.VISIBLE);
+                s.setTextViewText(R.id.side, Pay.money(cur.cents(pay)));
+            }
             if (target == null) {
                 s.setTextViewText(R.id.small, "No shift in the next 60 days");
             } else {
@@ -172,6 +177,9 @@ public class ShiftWidget extends AppWidgetProvider {
         s.setViewVisibility(R.id.timer, View.GONE);
         // Rows get recycled: reset what other rows hide, or the cycle total can vanish.
         s.setViewVisibility(R.id.big, View.VISIBLE);
+        s.setViewVisibility(R.id.side, View.GONE);
+        s.setTextColor(R.id.side, accent);
+        s.setTextViewTextSize(R.id.side, TypedValue.COMPLEX_UNIT_SP, 20 * k);
         s.setOnClickFillInIntent(R.id.box, new Intent());
         return s;
     }
