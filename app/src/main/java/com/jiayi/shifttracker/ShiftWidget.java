@@ -84,7 +84,9 @@ public class ShiftWidget extends AppWidgetProvider {
             Roster.Shift target = cur != null ? cur : coming;
             s.setTextViewText(R.id.label, cur != null ? "ON SHIFT" : "NOW");
             s.setTextViewText(R.id.big, cur != null ? cur.type : "REST");
-            s.setTextViewTextSize(R.id.big, TypedValue.COMPLEX_UNIT_SP, 30 * k);
+            s.setTextViewTextSize(R.id.big, TypedValue.COMPLEX_UNIT_SP, 27 * k);
+            int side12 = px(c, 12), tb8 = px(c, 7);
+            s.setViewPadding(R.id.box, side12, tb8, side12, tb8);
             if (cur != null) {
                 // What this shift pays, PH rate already included; no "PH" tag.
                 s.setViewVisibility(R.id.side, View.VISIBLE);
@@ -181,7 +183,13 @@ public class ShiftWidget extends AppWidgetProvider {
         s.setViewVisibility(R.id.side, View.GONE);
         s.setTextColor(R.id.side, accent);
         s.setTextViewTextSize(R.id.side, TypedValue.COMPLEX_UNIT_SP, 20 * k);
+        int p12 = px(c, 12);
+        s.setViewPadding(R.id.box, p12, p12, p12, p12);
         s.setOnClickFillInIntent(R.id.box, new Intent());
         return s;
+    }
+
+    private static int px(Context c, int dp) {
+        return Math.round(dp * c.getResources().getDisplayMetrics().density);
     }
 }
