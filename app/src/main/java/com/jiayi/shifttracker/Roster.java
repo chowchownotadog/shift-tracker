@@ -78,6 +78,34 @@ public final class Roster {
         return sum;
     }
 
+    /** Earliest date with a shift or leave, or null when there are none. */
+    public LocalDate first() {
+        LocalDate f = null;
+        for (LocalDate d : types.keySet()) if (f == null || d.isBefore(f)) f = d;
+        return f;
+    }
+
+    /** Totals for one cycle, counting only shifts that have ended by now. */
+    public static final class Summary {
+        public LocalDate start;
+        public long shiftCents;
+        public int done, ot, ph, leave, upcoming;
+    }
+
+    public Summary summary(Pay pay, LocalDate day, LocalDateTime now) {
+        Summary m = new Summary();
+        m.start = Pay.cycleStart(day);
+        for (Shift s : between(Pay.cycleStart(day), Pay.cycleEnd(day))) {
+            if (!s.work()) { m.leave++; continue; }
+            if (s.end().isAfter(now)) { m.upcoming++; continue; }
+            m.done++;
+            m.shiftCents += s.cents(pay);
+            if (Pay.isOt(s.type)) m.ot++;
+            if (s.ph) m.ph++;
+        }
+        return m;
+    }
+
     /** Pay for every shift in the cycle holding day, done or not. */
     public long scheduledCents(Pay pay, LocalDate day) {
         long sum = 0;

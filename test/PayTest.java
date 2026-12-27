@@ -75,6 +75,27 @@ public class PayTest {
         eq("DAY", r.next(LocalDateTime.of(2027, 1, 16, 3, 0)).type);
         eq(null, r.current(LocalDateTime.of(2027, 1, 2, 12, 0)));
         eq("2027-01-01", r.lastEnded(LocalDateTime.of(2027, 1, 3, 8, 0)).date);
+                // Past cycle summary: Dec 16 2026 - Jan 15 2027
+        {
+            Map<LocalDate, String> tt = new HashMap<>();
+            tt.put(LocalDate.of(2026, 12, 15), "DAY");          // previous cycle
+            tt.put(LocalDate.of(2026, 12, 16), "DAY");          // 70.00
+            tt.put(LocalDate.of(2026, 12, 25), "OFF OT DAY");   // Christmas PH: 515.58
+            tt.put(LocalDate.of(2026, 12, 26), "AL");
+            tt.put(LocalDate.of(2027, 1, 1), "REST OT NIGHT");  // New Year PH: 618.52
+            tt.put(LocalDate.of(2027, 1, 15), "NIGHT");         // starts 15th, ends 16th 9am: 110.00
+            Roster rr = new Roster(tt, new HashSet<>());
+            eq("2026-12-15", rr.first());
+            Roster.Summary sm = rr.summary(pay, LocalDate.of(2027, 1, 3), LocalDateTime.of(2027, 1, 20, 0, 0));
+            eq("2026-12-16", sm.start);
+            eq("$1314.10", Pay.money(sm.shiftCents));
+            eq(4, sm.done); eq(2, sm.ot); eq(2, sm.ph); eq(1, sm.leave); eq(0, sm.upcoming);
+            eq("$3314.10", Pay.money(pay.basicCents() + sm.shiftCents));
+            // Mid-cycle: night of the 15th not ended yet at 8am on the 16th
+            Roster.Summary m2 = rr.summary(pay, LocalDate.of(2027, 1, 3), LocalDateTime.of(2027, 1, 16, 8, 0));
+            eq(3, m2.done); eq(1, m2.upcoming); eq("$1204.10", Pay.money(m2.shiftCents));
+            eq(null, new Roster(new HashMap<>(), new HashSet<>()).first());
+        }
         System.out.println(n + " checks passed");
     }
 }

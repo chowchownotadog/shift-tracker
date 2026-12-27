@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.TypedValue;
@@ -91,12 +92,26 @@ public class ShiftWidget extends AppWidgetProvider {
                 // What this shift pays, PH rate already included; no "PH" tag.
                 s.setViewVisibility(R.id.side, View.VISIBLE);
                 s.setTextViewText(R.id.side, Pay.money(cur.cents(pay)));
+                // How far through the shift, as a thin bar and a percent.
+                long from = millis(cur.start()), to = millis(cur.end());
+                int permille = (int) Math.max(0, Math.min(1000, (nowMs - from) * 1000 / Math.max(1, to - from)));
+                s.setViewVisibility(R.id.progress, View.VISIBLE);
+                s.setProgressBar(R.id.progress, 1000, permille, false);
+                s.setColorStateList(R.id.progress, "setProgressTintList", ColorStateList.valueOf(accent));
+                s.setColorStateList(R.id.progress, "setProgressBackgroundTintList", ColorStateList.valueOf(grey));
+                // Keep the bar moving: redraw every 5 minutes while on shift.
+                next = Math.min(next, nowMs + 5 * 60_000L);
             }
             if (target == null) {
                 s.setTextViewText(R.id.small, "No shift in the next 60 days");
             } else {
                 long at = millis(cur != null ? cur.end() : coming.start());
-                s.setTextViewText(R.id.small, cur != null ? "Ends in" : "Next: " + coming.type + " in");
+                String done = "";
+                if (cur != null) {
+                    long from = millis(cur.start()), to = millis(cur.end());
+                    done = Math.max(0, Math.min(100, (nowMs - from) * 100 / Math.max(1, to - from))) + "% done · ";
+                }
+                s.setTextViewText(R.id.small, cur != null ? done + "ends in" : "Next: " + coming.type + " in");
                 boolean underHour = at - nowMs < 3_600_000L;
                 next = Math.min(next, underHour ? at + 1000 : at - 3_600_000L + 1000);
                 s.setViewVisibility(R.id.timer, View.VISIBLE);
@@ -181,6 +196,7 @@ public class ShiftWidget extends AppWidgetProvider {
         // Rows get recycled: reset what other rows hide, or the cycle total can vanish.
         s.setViewVisibility(R.id.big, View.VISIBLE);
         s.setViewVisibility(R.id.side, View.GONE);
+        s.setViewVisibility(R.id.progress, View.GONE);
         s.setTextColor(R.id.side, accent);
         s.setTextViewTextSize(R.id.side, TypedValue.COMPLEX_UNIT_SP, 20 * k);
         int p12 = px(c, 12);

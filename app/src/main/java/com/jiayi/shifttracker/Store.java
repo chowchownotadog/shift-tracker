@@ -3,8 +3,15 @@ package com.jiayi.shifttracker;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -53,7 +60,91 @@ final class Store {
 
     static void mark(Context c, LocalDate d, boolean on) {
         if (on) p(c).edit().putBoolean("ph:" + d, true).apply();
-        else p(c).edit().remove("ph:" + d).apply();
+        else p(c).edit().remove("ph:" + d).remove("phn:" + d).apply();
+    }
+
+    /** Name you gave a holiday you added, or null. */
+    static String markedName(Context c, LocalDate d) { return p(c).getString("phn:" + d, null); }
+
+    static void addHoliday(Context c, LocalDate d, String name) {
+        SharedPreferences.Editor e = p(c).edit().putBoolean("ph:" + d, true);
+        if (name == null || name.trim().isEmpty()) e.remove("phn:" + d);
+        else e.putString("phn:" + d, name.trim());
+        e.apply();
+    }
+
+    /** Dates you marked as public holidays in a year, in order. */
+    static List<LocalDate> marks(Context c, int year) {
+        List<LocalDate> out = new ArrayList<>();
+        for (String k : p(c).getAll().keySet()) {
+            if (!k.startsWith("ph:")) continue;
+            try {
+                LocalDate d = LocalDate.parse(k.substring(3));
+                if (d.getYear() == year) out.add(d);
+            } catch (RuntimeException ignored) {
+                // Skip a damaged entry.
+            }
+        }
+        Collections.sort(out);
+        return out;
+    }
+
+    // ---- Backup ------------------------------------------------------------
+    /** Everything saved, as JSON text. */
+    static String backup(Context c) throws JSONException {
+        JSONObject all = new JSONObject();
+        int shifts = 0;
+        for (Map.Entry<String, ?> e : p(c).getAll().entrySet()) {
+            Object v = e.getValue();
+            JSONObject x = new JSONObject();
+            if (v instanceof Boolean) x.put("t", "b");
+            else if (v instanceof Integer) x.put("t", "i");
+            else if (v instanceof Long) x.put("t", "l");
+            else if (v instanceof Float) x.put("t", "f");
+            else if (v instanceof String) x.put("t", "s");
+            else continue;
+            x.put("v", v);
+            all.put(e.getKey(), x);
+            if (e.getKey().startsWith("s:")) shifts++;
+        }
+        JSONObject root = new JSONObject();
+        root.put("app", "shift-tracker");
+        root.put("format", 1);
+        root.put("saved", java.time.LocalDateTime.now().toString());
+        root.put("shifts", shifts);
+        root.put("data", all);
+        return root.toString(1);
+    }
+
+    /** Number of shifts in a backup, or -1 if it isn't one. */
+    static int backupShifts(String text) {
+        try {
+            JSONObject root = new JSONObject(text);
+            if (!"shift-tracker".equals(root.optString("app")) || root.optJSONObject("data") == null) return -1;
+            return root.optInt("shifts", 0);
+        } catch (JSONException e) {
+            return -1;
+        }
+    }
+
+    /** Replaces everything saved with the backup. */
+    static void restore(Context c, String text) throws JSONException {
+        JSONObject data = new JSONObject(text).getJSONObject("data");
+        SharedPreferences.Editor e = p(c).edit().clear();
+        Iterator<String> keys = data.keys();
+        while (keys.hasNext()) {
+            String k = keys.next();
+            JSONObject x = data.getJSONObject(k);
+            switch (x.getString("t")) {
+                case "b": e.putBoolean(k, x.getBoolean("v")); break;
+                case "i": e.putInt(k, x.getInt("v")); break;
+                case "l": e.putLong(k, x.getLong("v")); break;
+                case "f": e.putFloat(k, (float) x.getDouble("v")); break;
+                case "s": e.putString(k, x.getString("v")); break;
+                default: break;
+            }
+        }
+        e.commit();
     }
 
     // ---- Rates -------------------------------------------------------------

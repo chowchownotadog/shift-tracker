@@ -29,6 +29,10 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -163,7 +167,7 @@ public class MainActivity extends Activity {
 
         if (!Holidays.known(month.getYear())) {
             TextView warn = text("No MOM holiday list for " + month.getYear()
-                    + " yet. Tap a day to mark a public holiday by hand.", 13, RED);
+                    + " built in. Add them in Rates › Public holidays, or tap a day to mark one.", 13, RED);
             warn.setPadding(0, 0, 0, dp(8));
             body.addView(warn);
         }
@@ -203,8 +207,7 @@ public class MainActivity extends Activity {
         // Holidays this month
         StringBuilder hol = new StringBuilder();
         for (LocalDate x = month.atDay(1); !x.isAfter(month.atEndOfMonth()); x = x.plusDays(1)) {
-            String n = Holidays.name(x);
-            if (n == null && Store.marked(this, x)) n = "Marked by you";
+            String n = holidayName(x);
             if (n != null) hol.append(hol.length() == 0 ? "" : "\n").append(x.format(DAY)).append(" · ").append(n);
         }
         if (hol.length() > 0) {
@@ -218,6 +221,14 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(12);
         body.addView(repeat, lp);
+    }
+
+    /** Holiday name from MOM or your own list, "Marked by you", or null. */
+    String holidayName(LocalDate d) {
+        String n = Holidays.name(d);
+        if (n == null) n = Store.markedName(this, d);
+        if (n == null && Store.marked(this, d)) n = "Marked by you";
+        return n;
     }
 
     private static String when(LocalDate d, LocalDate today) {
@@ -285,7 +296,8 @@ public class MainActivity extends Activity {
             ph.setChecked(true);
             ph.setEnabled(false);
         } else {
-            ph.setText("Mark as public holiday (adds 2× to the multiplier)");
+            String own = Store.markedName(this, date);
+            ph.setText(own != null ? "Public holiday · " + own + " (added by you)" : "Mark as public holiday (adds 2× to the multiplier)");
             ph.setChecked(Store.marked(this, date));
         }
         RadioGroup group = new RadioGroup(this);
@@ -434,6 +446,14 @@ public class MainActivity extends Activity {
         head.addView(chip("›", v -> { cycleDay = ce.plusDays(1); render(false); }));
         body.addView(head);
 
+        if (!Holidays.known(cs.getYear()) || !Holidays.known(ce.getYear())) {
+            int y = Holidays.known(cs.getYear()) ? ce.getYear() : cs.getYear();
+            TextView warn = text("Public holidays for " + y + " aren't built in, so PH pay only counts on days you add. "
+                    + "Add them in Rates › Public holidays.", 13, RED);
+            warn.setPadding(dp(4), 0, 0, dp(10));
+            body.addView(warn);
+        }
+
         List<Roster.Shift> list = roster.between(cs, ce);
         int done = 0, work = 0;
         for (Roster.Shift s : list) if (s.work()) { work++; if (!s.end().isAfter(now)) done++; }
@@ -473,6 +493,9 @@ public class MainActivity extends Activity {
         pair.addView(doneCard, lpR);
         body.addView(pair, gap());
 
+        TextView past = chip("Past cycles", v -> pastCycles());
+        body.addView(past, gap());
+
         TextView h = label("SHIFTS · TAP ONE FOR THE BREAKDOWN");
         h.setPadding(dp(4), dp(16), 0, dp(6));
         body.addView(h);
@@ -504,12 +527,64 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void pastCycles() {
+        LocalDateTime now = LocalDateTime.now();
+        LinearLayout v = new LinearLayout(this);
+        v.setOrientation(LinearLayout.VERTICAL);
+        v.setPadding(dp(16), dp(8), dp(16), dp(8));
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Past cycles").setView(wrapScroll(v))
+                .setPositiveButton("Close", null).create();
+        LocalDate first = roster.first();
+        LocalDate stop = first == null ? null : Pay.cycleStart(first);
+        LocalDate at = Pay.cycleStart(LocalDate.now());
+        int shown = 0;
+        DateTimeFormatter yf = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH);
+        while (stop != null && !at.isBefore(stop)) {
+            Roster.Summary m = roster.summary(pay, at, now);
+            if (m.done + m.leave + m.upcoming > 0) {
+                LinearLayout r = card(BG);
+                r.setPadding(dp(12), dp(10), dp(12), dp(10));
+                LinearLayout top = row();
+                TextView name = text(Pay.cycleLabel(at) + "  ·  paid " + Pay.cyclePayday(at).format(yf), 13, MUTED);
+                top.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+                r.addView(top);
+                TextView g = text(Pay.money(pay.basicCents() + m.shiftCents), 20, BRAND);
+                g.setTypeface(null, Typeface.BOLD);
+                r.addView(g);
+                StringBuilder sb = new StringBuilder();
+                sb.append(m.done).append(m.done == 1 ? " shift" : " shifts");
+                sb.append(" · ").append(m.ot).append(" OT");
+                if (m.ph > 0) sb.append(" · ").append(m.ph).append(" PH");
+                if (m.leave > 0) sb.append(" · ").append(m.leave).append(" leave");
+                if (m.upcoming > 0) sb.append(" · ").append(m.upcoming).append(" to go");
+                sb.append("\nShifts ").append(Pay.money(m.shiftCents));
+                r.addView(text(sb.toString(), 13, INK));
+                LocalDate pick = at;
+                r.setOnClickListener(x -> { cycleDay = pick; dialog.dismiss(); render(true); });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                lp.bottomMargin = dp(8);
+                v.addView(r, lp);
+                shown++;
+            }
+            at = at.minusMonths(1);
+        }
+        if (shown == 0) v.addView(text("No shifts yet. Add them in Roster.", 14, MUTED));
+        else v.addView(text("Tap a cycle to open it. Worked out with your current rates.", 12, MUTED));
+        dialog.show();
+    }
+
+    private ScrollView wrapScroll(View v) {
+        ScrollView sv = new ScrollView(this);
+        sv.addView(v);
+        return sv;
+    }
+
     private void breakdown(Roster.Shift s) {
         LinearLayout v = new LinearLayout(this);
         v.setOrientation(LinearLayout.VERTICAL);
         v.setPadding(dp(20), dp(8), dp(20), dp(8));
         v.addView(text(s.date.format(LONG) + " · " + s.start().format(TIME) + " to " + s.end().format(TIME)
-                + (s.ph ? "\nPublic holiday" + (Holidays.name(s.date) != null ? ": " + Holidays.name(s.date) : " (marked by you)") : ""), 13, MUTED));
+                + (s.ph ? "\nPublic holiday" + ": " + holidayName(s.date) : ""), 13, MUTED));
         LinearLayout head = row();
         head.setPadding(0, dp(12), 0, dp(4));
         head.addView(text("", 13, MUTED), new LinearLayout.LayoutParams(0, -2, 1.4f));
@@ -613,6 +688,75 @@ public class MainActivity extends Activity {
             check.addView(line);
         }
         body.addView(check, lp);
+        holidaysCard();
+    }
+
+    private int holYear = LocalDate.now().getYear();
+
+    private void holidaysCard() {
+        LinearLayout h = card(CARD);
+        LinearLayout head = row();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(label("PUBLIC HOLIDAYS " + holYear), new LinearLayout.LayoutParams(0, -2, 1));
+        head.addView(chip("‹", v -> { holYear--; render(false); }));
+        head.addView(space(6));
+        head.addView(chip("›", v -> { holYear++; render(false); }));
+        h.addView(head);
+        DateTimeFormatter f = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH);
+        if (Holidays.known(holYear)) {
+            h.addView(text("From MOM, built in", 12, MUTED));
+            StringBuilder sb = new StringBuilder();
+            for (LocalDate d = LocalDate.of(holYear, 1, 1); d.getYear() == holYear; d = d.plusDays(1)) {
+                String n = Holidays.name(d);
+                if (n != null) sb.append(sb.length() == 0 ? "" : "\n").append(d.format(f)).append(" · ").append(n);
+            }
+            TextView list = text(sb.toString(), 14, INK);
+            list.setPadding(0, dp(4), 0, dp(8));
+            h.addView(list);
+        } else {
+            TextView warn = text("MOM's list for " + holYear + " isn't built in. Add each holiday below when MOM "
+                    + "publishes them, so PH pay is counted.", 13, RED);
+            warn.setPadding(0, 0, 0, dp(8));
+            h.addView(warn);
+        }
+        List<LocalDate> mine = new ArrayList<>();
+        for (LocalDate d : Store.marks(this, holYear)) if (!Holidays.is(d)) mine.add(d);
+        h.addView(text(mine.isEmpty() ? "None added by you" : "Added by you", 12, MUTED));
+        for (LocalDate d : mine) {
+            LinearLayout line = row();
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setPadding(0, dp(4), 0, dp(4));
+            line.addView(text(d.format(f) + " · " + holidayName(d), 14, INK), new LinearLayout.LayoutParams(0, -2, 1));
+            line.addView(chip("Remove", v -> new AlertDialog.Builder(this)
+                    .setMessage("Remove " + d.format(f) + " " + holYear + " as a public holiday?")
+                    .setPositiveButton("Remove", (dd, w) -> { Store.mark(this, d, false); changed(); })
+                    .setNegativeButton("Cancel", null).show()));
+            h.addView(line);
+        }
+        TextView add = button("Add a holiday", v -> {
+            LocalDate start = LocalDate.of(holYear, 1, 1);
+            new DatePickerDialog(this, (p, y, m, d) -> {
+                LocalDate day = LocalDate.of(y, m + 1, d);
+                EditText name = new EditText(this);
+                name.setHint("Name, e.g. Chinese New Year");
+                name.setSingleLine();
+                FrameLayout box = new FrameLayout(this);
+                box.setPadding(dp(20), dp(8), dp(20), 0);
+                box.addView(name);
+                new AlertDialog.Builder(this).setTitle(day.format(LONG)).setView(box)
+                        .setPositiveButton("Add", (dd, w) -> {
+                            Store.addHoliday(this, day, name.getText().toString());
+                            holYear = day.getYear();
+                            changed();
+                        })
+                        .setNegativeButton("Cancel", null).show();
+            }, start.getYear(), 0, 1).show();
+        });
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-1, -2);
+        alp.topMargin = dp(10);
+        h.addView(add, alp);
+        h.addView(text("A holiday on a Sunday pays PH on the Sunday only. Add an extra day yourself if your company gives one.", 12, MUTED));
+        body.addView(h, gap());
     }
 
     // ==== Settings ==========================================================
@@ -673,11 +817,89 @@ public class MainActivity extends Activity {
         }
         body.addView(n, gap());
 
+        LinearLayout bk = card(CARD);
+        bk.addView(label("BACKUP"));
+        String last = Store.p(this).getString("lastBackup", null);
+        bk.addView(text(last == null ? "No backup saved yet. Save one before you uninstall or change phones."
+                : "Last backup saved " + last + ".", 13, last == null ? RED : MUTED));
+        LinearLayout bb = row();
+        bb.setPadding(0, dp(10), 0, 0);
+        bb.addView(button("Save backup", v -> startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
+                .putExtra(Intent.EXTRA_TITLE, "shift-tracker-backup-" + LocalDate.now() + ".json"), SAVE)),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        bb.addView(space(8));
+        bb.addView(chip("Restore", v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), OPEN)));
+        bk.addView(bb);
+        bk.addView(text("Saves your shifts, holidays, rates, colours and settings to a file you choose, "
+                + "e.g. Google Drive or Downloads.", 12, MUTED));
+        body.addView(bk, gap());
+
         LinearLayout about = card(CARD);
         about.addView(label("ABOUT"));
-        about.addView(text("Shift Tracker 1.0 · Singapore public holidays from MOM built in for 2026 and 2027. "
-                + "A holiday on a Sunday pays PH rates on the Sunday; the Monday after is a normal day. Your shifts are saved on this phone only.", 13, MUTED));
+        String ver = "";
+        try { ver = " " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
+        about.addView(text("Shift Tracker" + ver + " · Singapore public holidays from MOM built in for 2026 and 2027. "
+                + "A holiday on a Sunday pays PH rates on the Sunday; the Monday after is a normal day. "
+                + "Your shifts are saved on this phone only, so keep a backup.", 13, MUTED));
         body.addView(about, gap());
+    }
+
+    static final int SAVE = 10, OPEN = 11;
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (res != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        if (req == SAVE) {
+            try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                String when = LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a", Locale.ENGLISH));
+                Store.p(this).edit().putString("lastBackup", when).commit();
+                String text = Store.backup(this);
+                out.write(text.getBytes(StandardCharsets.UTF_8));
+                Toast.makeText(this, "Backup saved · " + Store.backupShifts(text) + " shifts", Toast.LENGTH_LONG).show();
+            } catch (Exception e) {
+                Store.p(this).edit().remove("lastBackup").apply();
+                Toast.makeText(this, "Couldn't save the backup: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            }
+            render(false);
+        } else if (req == OPEN) {
+            String read;
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                byte[] b = new byte[8192];
+                int n;
+                while ((n = in.read(b)) > 0) {
+                    buf.write(b, 0, n);
+                    if (buf.size() > 5_000_000) throw new java.io.IOException("file is too big");
+                }
+                read = buf.toString("UTF-8");
+            } catch (Exception e) {
+                Toast.makeText(this, "Couldn't read that file: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                return;
+            }
+            final String text = read;
+            int shifts = Store.backupShifts(text);
+            if (shifts < 0) {
+                new AlertDialog.Builder(this).setMessage("That file isn't a Shift Tracker backup.")
+                        .setPositiveButton("OK", null).show();
+                return;
+            }
+            new AlertDialog.Builder(this).setTitle("Restore backup?")
+                    .setMessage("The backup has " + shifts + " shifts. Everything in the app now, shifts, holidays, "
+                            + "rates and settings, will be replaced by the backup.")
+                    .setPositiveButton("Restore", (d, w) -> {
+                        try {
+                            Store.restore(this, text);
+                            Toast.makeText(this, "Backup restored", Toast.LENGTH_LONG).show();
+                        } catch (Exception e) {
+                            Toast.makeText(this, "Couldn't restore: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        }
+                        changed();
+                    })
+                    .setNegativeButton("Cancel", null).show();
+        }
     }
 
     interface IntPick { void pick(int v); }
