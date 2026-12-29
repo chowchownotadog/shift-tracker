@@ -89,6 +89,29 @@ final class Store {
         return out;
     }
 
+    // ---- Payslips ----------------------------------------------------------
+    /** Payslip lines you can type in. Gross is the one that must be filled. */
+    static final String[] SLIP = {"gross", "basic", "allow", "ot"};
+    static final String[] SLIP_NAMES = {"Gross pay", "Basic salary", "Allowances", "OT & holiday pay"};
+
+    /** What your payslip says for the cycle starting cs, in cents, or -1 if not entered. */
+    static long slip(Context c, LocalDate cs, int line) {
+        try {
+            return Long.parseLong(p(c).getString("slip:" + cs + ":" + SLIP[line], "-1"));
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
+    static void slip(Context c, LocalDate cs, long[] cents) {
+        SharedPreferences.Editor e = p(c).edit();
+        for (int i = 0; i < SLIP.length; i++) {
+            if (cents == null || cents[i] < 0) e.remove("slip:" + cs + ":" + SLIP[i]);
+            else e.putString("slip:" + cs + ":" + SLIP[i], String.valueOf(cents[i]));
+        }
+        e.apply();
+    }
+
     // ---- Backup ------------------------------------------------------------
     /** Everything saved, as JSON text. */
     static String backup(Context c) throws JSONException {

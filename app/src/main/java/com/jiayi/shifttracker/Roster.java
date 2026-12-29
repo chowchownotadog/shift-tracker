@@ -112,4 +112,39 @@ public final class Roster {
         for (Shift s : between(Pay.cycleStart(day), Pay.cycleEnd(day))) if (s.work()) sum += s.cents(pay);
         return sum;
     }
+
+    /** Where a cycle's shift pay comes from, for checking against a payslip. Every shift in the cycle counts. */
+    public static final class Parts {
+        public static final String[] NAMES = {"Transport allowance", "Meal allowance", "Day allowance",
+                "Night allowance", "OT extra", "OT pay", "Holiday pay (normal shifts on PH)"};
+        public static final int TRANSPORT = 0, MEAL = 1, DAY = 2, NIGHT = 3, OT_EXTRA = 4, OT_PAY = 5, PH_PAY = 6;
+        public final long[] cents = new long[7];
+        public final int[] count = new int[7];
+        public long basic;
+        public int shifts, upcoming;
+
+        public long allowances() { return cents[TRANSPORT] + cents[MEAL] + cents[DAY] + cents[NIGHT] + cents[OT_EXTRA]; }
+        public long otAndPh() { return cents[OT_PAY] + cents[PH_PAY]; }
+        public long shiftTotal() { return allowances() + otAndPh(); }
+        public long gross() { return basic + shiftTotal(); }
+
+        private void add(int i, long c) { if (c != 0) { cents[i] += c; count[i]++; } }
+    }
+
+    public Parts parts(Pay pay, LocalDate day, LocalDateTime now) {
+        Parts m = new Parts();
+        m.basic = pay.basicCents();
+        for (Shift s : between(Pay.cycleStart(day), Pay.cycleEnd(day))) {
+            if (!s.work()) continue;
+            m.shifts++;
+            if (s.end().isAfter(now)) m.upcoming++;
+            long[] z = pay.parts(s.type, s.ph);
+            m.add(Parts.TRANSPORT, z[0]);
+            m.add(Pay.isNight(s.type) ? Parts.NIGHT : Parts.DAY, z[1]);
+            m.add(Parts.MEAL, z[2]);
+            m.add(Parts.OT_EXTRA, z[3]);
+            m.add(Pay.isOt(s.type) ? Parts.OT_PAY : Parts.PH_PAY, z[4]);
+        }
+        return m;
+    }
 }

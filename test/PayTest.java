@@ -96,6 +96,58 @@ public class PayTest {
             eq(3, m2.done); eq(1, m2.upcoming); eq("$1204.10", Pay.money(m2.shiftCents));
             eq(null, new Roster(new HashMap<>(), new HashSet<>()).first());
         }
+        // Payslip check: amounts you type, and where a cycle's pay comes from
+        eq(123456L, Pay.parseCents("1234.56"));
+        eq(123456L, Pay.parseCents(" $1,234.56 "));
+        eq(123450L, Pay.parseCents("1234.5"));
+        eq(200000L, Pay.parseCents("2000"));
+        eq(-1L, Pay.parseCents("12.345"));
+        eq(-1L, Pay.parseCents("-5"));
+        eq(-1L, Pay.parseCents("abc"));
+        eq(-1L, Pay.parseCents(""));
+        {
+            Map<LocalDate, String> t = new HashMap<>();
+            t.put(LocalDate.of(2026, 12, 16), "DAY");          // 70.00
+            t.put(LocalDate.of(2026, 12, 17), "NIGHT");        // 110.00
+            t.put(LocalDate.of(2026, 12, 25), "DAY");          // Christmas PH: 321.76
+            t.put(LocalDate.of(2026, 12, 26), "REST OT NIGHT");// 366.76
+            t.put(LocalDate.of(2027, 1, 1), "OFF OT DAY");     // New Year PH: 515.58
+            t.put(LocalDate.of(2027, 1, 3), "AL");
+            t.put(LocalDate.of(2027, 1, 15), "NIGHT");         // starts on the 15th: this cycle, 110.00
+            t.put(LocalDate.of(2027, 1, 16), "DAY");           // next cycle
+            Roster ro = new Roster(t, new HashSet<>());
+            Roster.Parts pm = ro.parts(pay, LocalDate.of(2026, 12, 20), LocalDateTime.of(2027, 1, 20, 0, 0));
+            eq(6, pm.shifts);
+            eq(0, pm.upcoming);
+            eq("$150.00", Pay.money(pm.cents[Roster.Parts.TRANSPORT]));
+            eq(6, pm.count[Roster.Parts.TRANSPORT]);
+            eq("$30.00", Pay.money(pm.cents[Roster.Parts.MEAL]));
+            eq("$120.00", Pay.money(pm.cents[Roster.Parts.DAY]));
+            eq("$240.00", Pay.money(pm.cents[Roster.Parts.NIGHT]));
+            eq("$10.00", Pay.money(pm.cents[Roster.Parts.OT_EXTRA]));
+            eq("$692.34", Pay.money(pm.cents[Roster.Parts.OT_PAY]));   // 251.76 + 440.58 (12 h x 10.49 x 3.5)
+            eq(2, pm.count[Roster.Parts.OT_PAY]);
+            eq("$251.76", Pay.money(pm.cents[Roster.Parts.PH_PAY]));
+            eq(1, pm.count[Roster.Parts.PH_PAY]);
+            eq("$550.00", Pay.money(pm.allowances()));
+            eq("$944.10", Pay.money(pm.otAndPh()));
+            // The parts add up to the same shift pay as the rest of the app
+            eq(Pay.money(ro.scheduledCents(pay, LocalDate.of(2026, 12, 20))), Pay.money(pm.shiftTotal()));
+            eq("$1494.10", Pay.money(pm.shiftTotal()));  // 70+110+321.76+366.76+515.58+110
+            eq("$3494.10", Pay.money(pm.gross()));
+            Roster.Parts mid = ro.parts(pay, LocalDate.of(2026, 12, 20), LocalDateTime.of(2026, 12, 26, 12, 0));
+            eq(3, mid.upcoming);
+        }
+        // Hints for a payslip difference
+        eq(null, pay.hint(0));
+        eq(true, pay.hint(25176).contains("public holiday add-on"));
+        eq(true, pay.hint(-25176).contains("wrongly"));
+        eq(true, pay.hint(7000).contains("one DAY shift"));
+        eq(true, pay.hint(-36676).contains("REST OT NIGHT shift (") && pay.hint(-36676).contains("extra in"));
+        eq(true, pay.hint(55558).contains("OFF OT NIGHT shift on a public holiday"));
+        eq(true, pay.hint(-1000).contains("2 × meal allowance") || pay.hint(-1000).contains("2 × OT extra"));
+        eq(true, pay.hint(5000).contains("2 × transport allowance"));
+        eq(null, pay.hint(1));
         System.out.println(n + " checks passed");
     }
 }

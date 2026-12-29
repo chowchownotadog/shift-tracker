@@ -107,6 +107,46 @@ public final class Pay {
 
     public static String num(double v) { return BigDecimal.valueOf(v).stripTrailingZeros().toPlainString(); }
 
+    /** Amount typed by you ("1234.56", "$1,234.5") in cents, or -1 if it isn't a valid amount. */
+    public static long parseCents(String text) {
+        if (text == null) return -1;
+        String t = text.trim().replace("$", "").replace(",", "").replace(" ", "");
+        if (t.isEmpty()) return -1;
+        try {
+            BigDecimal v = new BigDecimal(t);
+            if (v.signum() < 0 || v.stripTrailingZeros().scale() > 2) return -1;
+            return v.setScale(2, RoundingMode.UNNECESSARY).movePointRight(2).longValueExact();
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
+    /** A likely reason for a payslip difference (payslip minus app), or null when nothing fits. */
+    public String hint(long diff) {
+        if (diff == 0) return null;
+        long d = Math.abs(diff);
+        String more = diff > 0 ? "more" : "less";
+        long phAdd = shiftCents("DAY", true) - shiftCents("DAY", false);
+        if (d == phAdd) return "That's exactly the public holiday add-on (" + money(phAdd) + "). Check if a PH day is marked "
+                + (diff > 0 ? "missing" : "wrongly") + " in the app.";
+        for (String t : WORK_TYPES) {
+            if (d == shiftCents(t, false)) return "That's exactly one " + t + " shift (" + money(d) + "). Check for a shift "
+                    + (diff > 0 ? "missing from" : "extra in") + " the app.";
+            if (d == shiftCents(t, true)) return "That's exactly one " + t + " shift on a public holiday (" + money(d)
+                    + "). Check for a shift " + (diff > 0 ? "missing from" : "extra in") + " the app.";
+        }
+        long[] small = {cents(BigDecimal.valueOf(r[TRANSPORT])), cents(BigDecimal.valueOf(r[MEAL])),
+                cents(BigDecimal.valueOf(r[OT_EXTRA]))};
+        String[] names = {"transport allowance", "meal allowance", "OT extra"};
+        for (int i = 0; i < small.length; i++) {
+            if (small[i] > 0 && d % small[i] == 0 && d / small[i] <= 31) {
+                long n = d / small[i];
+                return "That's " + n + " × " + names[i] + " (" + money(small[i]) + "). The payslip pays " + more + " of it.";
+            }
+        }
+        return null;
+    }
+
     public static String money(long cents) {
         return (cents < 0 ? "-$" : "$") + BigDecimal.valueOf(Math.abs(cents), 2).toPlainString();
     }

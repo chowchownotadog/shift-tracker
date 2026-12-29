@@ -49,7 +49,7 @@ import java.util.Map;
 /** Four tabs along the bottom: Roster, Pay, Rates, Settings. */
 public class MainActivity extends Activity {
     static final int BG = 0xFFF1F5F9, CARD = 0xFFFFFFFF, INK = 0xFF0F172A, MUTED = 0xFF64748B, BRAND = 0xFF0F766E,
-            LINE = 0xFFE2E8F0, RED = 0xFFDC2626;
+            LINE = 0xFFE2E8F0, RED = 0xFFDC2626, GREEN = 0xFF15803D;
     static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH),
             LONG = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.ENGLISH),
             TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH),
@@ -493,6 +493,8 @@ public class MainActivity extends Activity {
         pair.addView(doneCard, lpR);
         body.addView(pair, gap());
 
+        body.addView(slipCard(cs, now), gap());
+
         TextView past = chip("Past cycles", v -> pastCycles());
         body.addView(past, gap());
 
@@ -558,6 +560,11 @@ public class MainActivity extends Activity {
                 if (m.leave > 0) sb.append(" · ").append(m.leave).append(" leave");
                 if (m.upcoming > 0) sb.append(" · ").append(m.upcoming).append(" to go");
                 sb.append("\nShifts ").append(Pay.money(m.shiftCents));
+                long slipGross = Store.slip(this, at, 0);
+                if (slipGross >= 0) {
+                    long diff = slipGross - roster.parts(pay, at, now).gross();
+                    sb.append(diff == 0 ? "\nPayslip ✓ matches" : "\nPayslip differs by " + signed(diff));
+                }
                 r.addView(text(sb.toString(), 13, INK));
                 LocalDate pick = at;
                 r.setOnClickListener(x -> { cycleDay = pick; dialog.dismiss(); render(true); });
@@ -621,6 +628,172 @@ public class MainActivity extends Activity {
         t.setGravity(Gravity.END);
         if (bold || applies) t.setTypeface(null, bold ? Typeface.BOLD : Typeface.NORMAL);
         return t;
+    }
+
+    // ==== Payslip check =====================================================
+    static String signed(long cents) { return cents == 0 ? "$0.00" : (cents > 0 ? "+" : "") + Pay.money(cents); }
+
+    private LinearLayout slipCard(LocalDate cs, LocalDateTime now) {
+        Roster.Parts m = roster.parts(pay, cs, now);
+        LinearLayout c = card(CARD);
+        c.addView(label("PAYSLIP CHECK"));
+        long gross = Store.slip(this, cs, 0);
+        if (gross < 0) {
+            c.addView(text("Got your payslip for this cycle? Type in what it says and I'll compare it with the app's "
+                    + Pay.money(m.gross()) + ".", 14, MUTED));
+            LinearLayout b = row();
+            b.setPadding(0, dp(10), 0, 0);
+            b.addView(button("Enter payslip", v -> editSlip(cs)));
+            b.addView(space(8));
+            b.addView(chip("App breakdown", v -> appBreakdown(cs, m)));
+            c.addView(b);
+            return c;
+        }
+        long diff = gross - m.gross();
+        TextView status = text(diff == 0 ? "✓ Matches your payslip"
+                : "Payslip is " + Pay.money(Math.abs(diff)) + (diff > 0 ? " more" : " less") + " than the app", 17,
+                diff == 0 ? GREEN : RED);
+        status.setTypeface(null, Typeface.BOLD);
+        c.addView(status);
+
+        LinearLayout head = row();
+        head.setPadding(0, dp(10), 0, dp(4));
+        head.addView(text("", 12, MUTED), new LinearLayout.LayoutParams(0, -2, 1.5f));
+        for (String h : new String[]{"App", "Payslip", "Diff"}) {
+            TextView t = text(h, 12, MUTED);
+            t.setGravity(Gravity.END);
+            t.setTypeface(null, Typeface.BOLD);
+            head.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        c.addView(head);
+        long[] app = {m.gross(), m.basic, m.allowances(), m.otAndPh()};
+        for (int i : new int[]{1, 2, 3, 0}) {
+            long slip = Store.slip(this, cs, i);
+            if (slip < 0) continue;
+            long d = slip - app[i];
+            if (i == 0) {
+                View rule = new View(this);
+                rule.setBackgroundColor(LINE);
+                c.addView(rule, new LinearLayout.LayoutParams(-1, dp(1)));
+            }
+            LinearLayout line = row();
+            line.setPadding(0, dp(5), 0, dp(5));
+            TextView l = text(Store.SLIP_NAMES[i], 13, INK);
+            if (i == 0) l.setTypeface(null, Typeface.BOLD);
+            line.addView(l, new LinearLayout.LayoutParams(0, -2, 1.5f));
+            String[] cells = {Pay.money(app[i]), Pay.money(slip), d == 0 ? "✓" : signed(d)};
+            for (int k = 0; k < 3; k++) {
+                TextView t = text(cells[k], 13, k == 2 ? (d == 0 ? GREEN : RED) : INK);
+                t.setGravity(Gravity.END);
+                if (i == 0 || k == 2) t.setTypeface(null, Typeface.BOLD);
+                line.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+            }
+            c.addView(line);
+        }
+        String hint = pay.hint(diff);
+        if (hint != null) {
+            TextView h = text(hint, 13, INK);
+            h.setPadding(0, dp(8), 0, 0);
+            c.addView(h);
+        }
+        if (m.upcoming > 0) {
+            TextView u = text(m.upcoming + (m.upcoming == 1 ? " shift" : " shifts")
+                    + " in this cycle haven't finished yet. The app counts them as worked.", 12, MUTED);
+            u.setPadding(0, dp(8), 0, 0);
+            c.addView(u);
+        }
+        TextView note = text("Worked out with your current rates. A diff on one line shows where to look.", 12, MUTED);
+        note.setPadding(0, dp(6), 0, 0);
+        c.addView(note);
+        LinearLayout b = row();
+        b.setPadding(0, dp(10), 0, 0);
+        b.addView(chip("Edit payslip", v -> editSlip(cs)));
+        b.addView(space(8));
+        b.addView(chip("App breakdown", v -> appBreakdown(cs, m)));
+        c.addView(b);
+        return c;
+    }
+
+    private void editSlip(LocalDate cs) {
+        LinearLayout v = new LinearLayout(this);
+        v.setOrientation(LinearLayout.VERTICAL);
+        v.setPadding(dp(20), dp(8), dp(20), dp(8));
+        v.addView(text(Pay.cycleLabel(cs) + " · paid " + Pay.cyclePayday(cs).format(LONG)
+                + "\nOnly gross pay is needed. Fill in the others to see which part differs.", 13, MUTED));
+        EditText[] f = new EditText[Store.SLIP.length];
+        for (int i = 0; i < f.length; i++) {
+            v.addView(label(Store.SLIP_NAMES[i].toUpperCase(Locale.ROOT) + (i == 0 ? "" : " (OPTIONAL)")));
+            f[i] = new EditText(this);
+            f[i].setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            f[i].setHint(i == 0 ? "e.g. 3494.10" : "leave blank to skip");
+            long have = Store.slip(this, cs, i);
+            if (have >= 0) f[i].setText(java.math.BigDecimal.valueOf(have, 2).toPlainString());
+            v.addView(f[i]);
+        }
+        boolean had = Store.slip(this, cs, 0) >= 0;
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Payslip").setView(wrapScroll(v))
+                .setPositiveButton("Compare", null).setNegativeButton("Cancel", null);
+        if (had) b.setNeutralButton("Remove", (d, w) -> { Store.slip(this, cs, null); render(false); });
+        AlertDialog d = b.create();
+        d.setOnShowListener(x -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(y -> {
+            long[] cents = new long[f.length];
+            for (int i = 0; i < f.length; i++) {
+                String t = f[i].getText().toString().trim();
+                cents[i] = t.isEmpty() ? -1 : Pay.parseCents(t);
+                if (cents[i] < 0 && (i == 0 || !t.isEmpty())) {
+                    f[i].setError(i == 0 && t.isEmpty() ? "Enter your gross pay" : "Enter an amount like 1234.56");
+                    f[i].requestFocus();
+                    return;
+                }
+            }
+            Store.slip(this, cs, cents);
+            d.dismiss();
+            render(false);
+        }));
+        d.show();
+    }
+
+    private void appBreakdown(LocalDate cs, Roster.Parts m) {
+        LinearLayout v = new LinearLayout(this);
+        v.setOrientation(LinearLayout.VERTICAL);
+        v.setPadding(dp(20), dp(8), dp(20), dp(8));
+        v.addView(text(Pay.cycleLabel(cs) + " · " + m.shifts + (m.shifts == 1 ? " shift" : " shifts")
+                + ", every shift in the cycle counted", 13, MUTED));
+        List<String[]> rows = new ArrayList<>();
+        rows.add(new String[]{"Basic salary", "", Pay.money(m.basic)});
+        for (int i = 0; i < Roster.Parts.NAMES.length; i++) {
+            if (i == Roster.Parts.OT_PAY) rows.add(new String[]{"Allowances", "", Pay.money(m.allowances()), "b"});
+            if (m.count[i] == 0) continue;
+            rows.add(new String[]{Roster.Parts.NAMES[i], m.count[i] + "×", Pay.money(m.cents[i])});
+        }
+        rows.add(new String[]{"OT & holiday pay", "", Pay.money(m.otAndPh()), "b"});
+        rows.add(new String[]{"Gross", "", Pay.money(m.gross()), "t"});
+        for (String[] r : rows) {
+            boolean sub = r.length > 3;
+            if (sub) {
+                View rule = new View(this);
+                rule.setBackgroundColor(LINE);
+                v.addView(rule, new LinearLayout.LayoutParams(-1, dp(1)));
+            }
+            LinearLayout line = row();
+            line.setPadding(0, dp(5), 0, dp(5));
+            TextView l = text(r[0], 14, INK);
+            if (sub) l.setTypeface(null, Typeface.BOLD);
+            line.addView(l, new LinearLayout.LayoutParams(0, -2, 2));
+            TextView n = text(r[1], 13, MUTED);
+            n.setGravity(Gravity.END);
+            line.addView(n, new LinearLayout.LayoutParams(0, -2, 0.6f));
+            TextView a = text(r[2], 14, sub && r[3].equals("t") ? BRAND : INK);
+            a.setGravity(Gravity.END);
+            if (sub) a.setTypeface(null, Typeface.BOLD);
+            line.addView(a, new LinearLayout.LayoutParams(0, -2, 1.2f));
+            v.addView(line);
+        }
+        TextView note = text("Allowances = transport + meal + day + night + OT extra. OT pay includes the PH add-on on OT shifts.", 12, MUTED);
+        note.setPadding(0, dp(10), 0, 0);
+        v.addView(note);
+        new AlertDialog.Builder(this).setTitle("App breakdown").setView(wrapScroll(v))
+                .setPositiveButton("Close", null).show();
     }
 
     // ==== Rates =============================================================
