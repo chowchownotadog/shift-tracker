@@ -270,7 +270,7 @@ public class MainActivity extends Activity {
             t.setSingleLine();
             c.addView(t);
             if (s.work()) {
-                TextView amt = text(Pay.money(s.cents(pay)), 9, ink);
+                TextView amt = text(Pay.money(s.cents(pay)) + (s.special() ? "*" : ""), 9, ink);
                 amt.setSingleLine();
                 c.addView(amt);
             }
@@ -323,10 +323,64 @@ public class MainActivity extends Activity {
                 buttons.get(i).setText(t + extra);
             }
         };
-        labels.run();
-        ph.setOnCheckedChangeListener((b, on) -> labels.run());
+        // Rare one-off: fewer hours (e.g. training 9am to 6pm) or no transport.
+        CheckBox special = new CheckBox(this);
+        special.setTextSize(14);
+        special.setText("One-off: different hours or no transport");
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(32), 0, 0, dp(8));
+        LinearLayout hrow = row();
+        hrow.setGravity(Gravity.CENTER_VERTICAL);
+        hrow.addView(text("Hours worked", 14, INK), new LinearLayout.LayoutParams(0, -2, 1));
+        EditText hours = new EditText(this);
+        hours.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        hours.setHint(Pay.num(pay.hours()));
+        hours.setEms(4);
+        hrow.addView(hours);
+        box.addView(hrow);
+        CheckBox transport = new CheckBox(this);
+        transport.setTextSize(14);
+        transport.setText("Transport paid");
+        box.addView(transport);
+        TextView endsAt = text("", 12, MUTED);
+        box.addView(endsAt);
+        boolean wasSpecial = old != null && old.special();
+        special.setChecked(wasSpecial);
+        transport.setChecked(!wasSpecial || old.transport);
+        if (wasSpecial && old.hours > 0) hours.setText(Pay.num(old.hours));
+        box.setVisibility(wasSpecial ? View.VISIBLE : View.GONE);
+        double[] adj = {0, 1};
+        Runnable relabel = () -> {
+            double h = 0;
+            try { h = Double.parseDouble(hours.getText().toString().trim()); } catch (RuntimeException ignored) { }
+            if (!(h > 0 && h <= 24)) h = 0;
+            boolean on = special.isChecked();
+            adj[0] = on ? h : 0;
+            adj[1] = !on || transport.isChecked() ? 1 : 0;
+            for (int i = 0; i < options.size(); i++) {
+                String t = options.get(i);
+                String extra = Pay.isWork(t) ? "   " + Pay.money(pay.shiftCents(t, ph.isChecked(), adj[0], adj[1] == 1))
+                        : Pay.isLeave(t) ? "   no pay" : "";
+                buttons.get(i).setText(t + extra);
+            }
+            double len = adj[0] > 0 ? adj[0] : 12;
+            endsAt.setText("Day shifts 9:00 am to " + LocalTime.of(9, 0).plusMinutes(Math.round(len * 60)).format(TIME)
+                    + ", night shifts from 9:00 pm. Amounts above include this.");
+        };
+        relabel.run();
+        ph.setOnCheckedChangeListener((b, on) -> relabel.run());
+        special.setOnCheckedChangeListener((b, on) -> { box.setVisibility(on ? View.VISIBLE : View.GONE); relabel.run(); });
+        transport.setOnCheckedChangeListener((b, on) -> relabel.run());
+        hours.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(android.text.Editable s) { relabel.run(); }
+        });
         v.addView(ph);
         v.addView(group);
+        v.addView(special);
+        v.addView(box);
         ScrollView sv = new ScrollView(this);
         sv.addView(v);
         new AlertDialog.Builder(this)
@@ -336,6 +390,7 @@ public class MainActivity extends Activity {
                     int idx = 0;
                     for (int i = 0; i < buttons.size(); i++) if (buttons.get(i).isChecked()) idx = i;
                     Store.setShift(this, date, options.get(idx));
+                    if (Pay.isWork(options.get(idx))) Store.adjust(this, date, adj[0], adj[1] == 1);
                     if (mom == null) Store.mark(this, date, ph.isChecked());
                     changed();
                 })
@@ -517,7 +572,7 @@ public class MainActivity extends Activity {
             name.setTypeface(null, Typeface.BOLD);
             mid.addView(name);
             String state = !s.work() ? "Leave" : !s.end().isAfter(now) ? "Done" : s.start().isAfter(now) ? "Upcoming" : "In progress";
-            mid.addView(text(s.date.format(DAY) + " · " + state, 13, MUTED));
+            mid.addView(text(s.date.format(DAY) + " · " + state + (s.special() ? " · " + s.specialLabel() : ""), 13, MUTED));
             r.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
             TextView amt = text(s.work() ? Pay.money(s.cents(pay)) : "no pay", 15, s.work() ? INK : MUTED);
             amt.setTypeface(null, Typeface.BOLD);
@@ -598,7 +653,7 @@ public class MainActivity extends Activity {
         head.addView(cellText("Normal", !s.ph, true), new LinearLayout.LayoutParams(0, -2, 1));
         head.addView(cellText("Public hol.", s.ph, true), new LinearLayout.LayoutParams(0, -2, 1));
         v.addView(head);
-        List<String[]> rows = pay.rows(s.type);
+        List<String[]> rows = pay.rows(s.type, s.hours, s.transport);
         for (int i = 0; i < rows.size(); i++) {
             String[] r = rows.get(i);
             boolean last = i == rows.size() - 1;
@@ -616,7 +671,8 @@ public class MainActivity extends Activity {
             line.addView(cellText(r[2], s.ph, last), new LinearLayout.LayoutParams(0, -2, 1));
             v.addView(line);
         }
-        TextView note = text(pay.note(s.type), 12, MUTED);
+        TextView note = text(pay.note(s.type, s.hours) + (s.special() ? "\nOne-off shift: " + s.specialLabel()
+                + ". Change it by tapping the day in Roster." : ""), 12, MUTED);
         note.setPadding(0, dp(10), 0, 0);
         v.addView(note);
         new AlertDialog.Builder(this).setTitle(s.type + " · " + Pay.money(s.cents(pay))).setView(v)
@@ -789,7 +845,7 @@ public class MainActivity extends Activity {
             line.addView(a, new LinearLayout.LayoutParams(0, -2, 1.2f));
             v.addView(line);
         }
-        TextView note = text("Allowances = transport + meal + day + night + OT extra. OT pay includes the PH add-on on OT shifts.", 12, MUTED);
+        TextView note = text("Allowances = transport + meal + day + night + extra meal on OT. OT pay includes the PH add-on on OT shifts.", 12, MUTED);
         note.setPadding(0, dp(10), 0, 0);
         v.addView(note);
         new AlertDialog.Builder(this).setTitle("App breakdown").setView(wrapScroll(v))

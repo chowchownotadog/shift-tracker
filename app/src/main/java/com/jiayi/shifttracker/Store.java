@@ -24,11 +24,14 @@ final class Store {
     static Roster roster(Context c) {
         Map<LocalDate, String> types = new HashMap<>();
         Set<LocalDate> marked = new HashSet<>();
+        Map<LocalDate, String> adjust = new HashMap<>();
         for (Map.Entry<String, ?> e : p(c).getAll().entrySet()) {
             try {
                 String v = String.valueOf(e.getValue());
                 if (e.getKey().startsWith("s:") && (Pay.isWork(v) || Pay.isLeave(v))) {
                     types.put(LocalDate.parse(e.getKey().substring(2)), v);
+                } else if (e.getKey().startsWith("adj:")) {
+                    adjust.put(LocalDate.parse(e.getKey().substring(4)), v);
                 } else if (e.getKey().startsWith("ph:")) {
                     marked.add(LocalDate.parse(e.getKey().substring(3)));
                 }
@@ -36,7 +39,7 @@ final class Store {
                 // Skip a damaged entry.
             }
         }
-        return new Roster(types, marked);
+        return new Roster(types, marked, adjust);
     }
 
     /** type null or "OFF" clears the day. */
@@ -44,6 +47,7 @@ final class Store {
         SharedPreferences.Editor e = p(c).edit();
         for (Map.Entry<LocalDate, String> d : days.entrySet()) {
             String t = d.getValue();
+            e.remove("adj:" + d.getKey());   // a new shift type starts as a normal shift
             if (t == null || t.equals("OFF")) e.remove("s:" + d.getKey());
             else e.putString("s:" + d.getKey(), t);
         }
@@ -54,6 +58,12 @@ final class Store {
         Map<LocalDate, String> one = new HashMap<>();
         one.put(d, type);
         setShifts(c, one);
+    }
+
+    /** One-off change for a day: hours (0 = normal) and whether transport is paid. */
+    static void adjust(Context c, LocalDate d, double hours, boolean transport) {
+        if (hours <= 0 && transport) p(c).edit().remove("adj:" + d).apply();
+        else p(c).edit().putString("adj:" + d, Pay.num(Math.max(0, hours)) + "|" + (transport ? 1 : 0)).apply();
     }
 
     static boolean marked(Context c, LocalDate d) { return p(c).getBoolean("ph:" + d, false); }

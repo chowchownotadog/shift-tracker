@@ -14,25 +14,58 @@ public final class Roster {
         public final LocalDate date;
         public final String type;
         public final boolean ph;
-        Shift(LocalDate date, String type, boolean ph) { this.date = date; this.type = type; this.ph = ph; }
+        /** One-off changes: hours worked (0 = normal 12 h) and whether transport is paid. */
+        public final double hours;
+        public final boolean transport;
+        Shift(LocalDate date, String type, boolean ph) { this(date, type, ph, 0, true); }
+        Shift(LocalDate date, String type, boolean ph, double hours, boolean transport) {
+            this.date = date; this.type = type; this.ph = ph; this.hours = hours; this.transport = transport;
+        }
         public boolean work() { return Pay.isWork(type); }
-        /** DAY 9am to 9pm, NIGHT 9pm to 9am the next morning. */
+        public boolean special() { return work() && (hours > 0 || !transport); }
+        /** DAY 9am to 9pm, NIGHT 9pm to 9am the next morning. A shorter shift ends earlier. */
         public LocalDateTime start() { return date.atTime(Pay.isNight(type) ? LocalTime.of(21, 0) : LocalTime.of(9, 0)); }
-        public LocalDateTime end() { return start().plusHours(12); }
-        public long cents(Pay pay) { return pay.shiftCents(type, ph); }
+        public LocalDateTime end() { return start().plusMinutes(hours > 0 ? Math.round(hours * 60) : 12 * 60); }
+        public long cents(Pay pay) { return pay.shiftCents(type, ph, work() ? hours : 0, transport); }
+        /** e.g. "9 h · no transport", or "" for a normal shift. */
+        public String specialLabel() {
+            if (!special()) return "";
+            String h = hours > 0 ? Pay.num(hours) + " h" : "";
+            return h + (transport ? "" : (h.isEmpty() ? "" : " · ") + "no transport");
+        }
     }
 
     private final Map<LocalDate, String> types;
     private final Set<LocalDate> marked;
+    private final Map<LocalDate, String> adjust;
 
-    public Roster(Map<LocalDate, String> types, Set<LocalDate> marked) { this.types = types; this.marked = marked; }
+    public Roster(Map<LocalDate, String> types, Set<LocalDate> marked) { this(types, marked, new java.util.HashMap<>()); }
+
+    /** adjust holds one-off changes as "hours|transport", e.g. "9|0" for 9 hours, no transport. */
+    public Roster(Map<LocalDate, String> types, Set<LocalDate> marked, Map<LocalDate, String> adjust) {
+        this.types = types; this.marked = marked; this.adjust = adjust;
+    }
+
+    /** Reads "hours|transport"; bad or missing text means a normal shift. */
+    static double[] adjustment(String a) {
+        if (a == null) return new double[]{0, 1};
+        try {
+            String[] p = a.split("\\|");
+            double h = Double.parseDouble(p[0]);
+            if (!(h > 0 && h <= 24)) h = 0;
+            return new double[]{h, p.length > 1 && p[1].equals("0") ? 0 : 1};
+        } catch (RuntimeException e) {
+            return new double[]{0, 1};
+        }
+    }
 
     public boolean isHoliday(LocalDate d) { return marked.contains(d) || Holidays.is(d); }
 
     public Shift at(LocalDate d) {
         String t = types.get(d);
         if (t == null) return null;
-        return new Shift(d, t, Pay.isWork(t) && isHoliday(d));
+        double[] a = adjustment(adjust.get(d));
+        return new Shift(d, t, Pay.isWork(t) && isHoliday(d), a[0], a[1] == 1);
     }
 
     /** Shifts and leave starting from first to last inclusive, in date order. */
@@ -116,7 +149,7 @@ public final class Roster {
     /** Where a cycle's shift pay comes from, for checking against a payslip. Every shift in the cycle counts. */
     public static final class Parts {
         public static final String[] NAMES = {"Transport allowance", "Meal allowance", "Day allowance",
-                "Night allowance", "OT extra", "OT pay", "Holiday pay (normal shifts on PH)"};
+                "Night allowance", "Extra meal (OT)", "OT pay", "Holiday pay (normal shifts on PH)"};
         public static final int TRANSPORT = 0, MEAL = 1, DAY = 2, NIGHT = 3, OT_EXTRA = 4, OT_PAY = 5, PH_PAY = 6;
         public final long[] cents = new long[7];
         public final int[] count = new int[7];
@@ -138,7 +171,7 @@ public final class Roster {
             if (!s.work()) continue;
             m.shifts++;
             if (s.end().isAfter(now)) m.upcoming++;
-            long[] z = pay.parts(s.type, s.ph);
+            long[] z = pay.parts(s.type, s.ph, s.hours, s.transport);
             m.add(Parts.TRANSPORT, z[0]);
             m.add(Pay.isNight(s.type) ? Parts.NIGHT : Parts.DAY, z[1]);
             m.add(Parts.MEAL, z[2]);

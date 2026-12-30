@@ -148,6 +148,41 @@ public class PayTest {
         eq(true, pay.hint(-1000).contains("2 × meal allowance") || pay.hint(-1000).contains("2 × OT extra"));
         eq(true, pay.hint(5000).contains("2 × transport allowance"));
         eq(null, pay.hint(1));
+        // One-off shift: OFF OT DAY training, 9am to 6pm, 9 OT hours, no transport
+        eq("$191.62", Pay.money(pay.shiftCents("OFF OT DAY", false, 9, false)));  // 40 + 5 + 5 + 9 x 10.49 x 1.5 (141.615 -> 141.62)
+        eq("$216.62", Pay.money(pay.shiftCents("OFF OT DAY", false, 9, true)));   // with transport
+        eq("$380.44", Pay.money(pay.shiftCents("OFF OT DAY", true, 9, false)));   // on a PH: 50 + 9 x 10.49 x 3.5 = 330.435 -> 330.44
+        eq("$263.82", Pay.money(pay.shiftCents("OFF OT DAY", false, 0, true)));   // 0 hours means normal
+        eq("$45.00", Pay.money(pay.shiftCents("DAY", false, 0, false)));          // DAY without transport
+        eq("$0.00", Pay.money(pay.shiftCents("AL", false, 9, false)));
+        {
+            Map<LocalDate, String> t = new HashMap<>(), adj = new HashMap<>();
+            LocalDate tr = LocalDate.of(2027, 1, 5);
+            t.put(tr, "OFF OT DAY");
+            t.put(LocalDate.of(2027, 1, 6), "OFF OT DAY");
+            adj.put(tr, "9|0");
+            adj.put(LocalDate.of(2027, 1, 6), "junk");                          // damaged: treated as normal
+            Roster ro = new Roster(t, new HashSet<>(), adj);
+            Roster.Shift s = ro.at(tr);
+            eq("2027-01-05T18:00", s.end());                                    // ends 6pm
+            eq("$191.62", Pay.money(s.cents(pay)));
+            eq("9 h · no transport", s.specialLabel());
+            eq("$263.82", Pay.money(ro.at(LocalDate.of(2027, 1, 6)).cents(pay)));
+            eq("", ro.at(LocalDate.of(2027, 1, 6)).specialLabel());
+            eq(null, ro.current(LocalDateTime.of(2027, 1, 5, 18, 30)));          // done by 6:30pm
+            eq("$191.62", Pay.money(ro.earnedCents(pay, tr, LocalDateTime.of(2027, 1, 5, 18, 0))));
+            Roster.Parts pp = ro.parts(pay, tr, LocalDateTime.of(2027, 1, 20, 0, 0));
+            eq(1, pp.count[Roster.Parts.TRANSPORT]);                            // only the normal shift
+            eq("$25.00", Pay.money(pp.cents[Roster.Parts.TRANSPORT]));
+            eq("$330.44", Pay.money(pp.cents[Roster.Parts.OT_PAY]));             // 141.62 + 188.82
+            eq(Pay.money(ro.scheduledCents(pay, tr)), Pay.money(pp.shiftTotal()));
+            eq("$455.44", Pay.money(pp.shiftTotal()));                           // 191.62 + 263.82
+            java.util.List<String[]> rows = pay.rows("OFF OT DAY", 9, false);
+            eq("not paid", rows.get(0)[1]);
+            eq("$141.62", rows.get(4)[1]);
+            eq("$191.62", rows.get(5)[1]);
+            eq(true, pay.note("OFF OT DAY", 9).startsWith("OT pay = 9 h"));
+        }
         System.out.println(n + " checks passed");
     }
 }

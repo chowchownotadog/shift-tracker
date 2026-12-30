@@ -13,7 +13,7 @@ import java.util.Locale;
 public final class Pay {
     public static final String[] RATE_NAMES = {"Basic salary per month", "Hourly basic rate", "OT hours per OT shift",
             "Transport allowance per shift", "Meal allowance per shift", "Day allowance per shift",
-            "Night allowance per shift", "Extra on OT shifts", "Rest day OT multiplier", "Off day OT multiplier"};
+            "Night allowance per shift", "Extra meal on OT shifts", "Rest day OT multiplier", "Off day OT multiplier"};
     public static final double[] DEFAULTS = {2000, 10.49, 12, 25, 5, 40, 80, 5, 2.0, 1.5};
     static final int BASIC = 0, HOURLY = 1, OT_HOURS = 2, TRANSPORT = 3, MEAL = 4, DAY = 5, NIGHT = 6,
             OT_EXTRA = 7, REST_X = 8, OFF_X = 9;
@@ -61,42 +61,56 @@ public final class Pay {
         return v.setScale(2, RoundingMode.HALF_UP).movePointRight(2).longValueExact();
     }
 
+    /** Hours paid on a normal shift: OT hours per OT shift, from the Rates page. */
+    public double hours() { return r[OT_HOURS]; }
+
     /** Transport, day/night allowance, meal, OT extra, hours pay (OT or holiday). In cents. */
-    public long[] parts(String t, boolean ph) {
+    public long[] parts(String t, boolean ph) { return parts(t, ph, 0, true); }
+
+    /** Same, for a one-off shift: hours worked (0 = normal) and whether transport is paid. */
+    public long[] parts(String t, boolean ph, double hours, boolean transport) {
         long[] z = new long[5];
         if (!isWork(t)) return z;
-        z[0] = cents(BigDecimal.valueOf(r[TRANSPORT]));
+        double h = hours > 0 ? hours : r[OT_HOURS];
+        if (transport) z[0] = cents(BigDecimal.valueOf(r[TRANSPORT]));
         z[1] = cents(BigDecimal.valueOf(isNight(t) ? r[NIGHT] : r[DAY]));
         z[2] = cents(BigDecimal.valueOf(r[MEAL]));
         if (isOt(t)) z[3] = cents(BigDecimal.valueOf(r[OT_EXTRA]));
-        z[4] = cents(BigDecimal.valueOf(r[OT_HOURS]).multiply(BigDecimal.valueOf(r[HOURLY])).multiply(multiplier(t, ph)));
+        z[4] = cents(BigDecimal.valueOf(h).multiply(BigDecimal.valueOf(r[HOURLY])).multiply(multiplier(t, ph)));
         return z;
     }
 
-    public long shiftCents(String t, boolean ph) {
+    public long shiftCents(String t, boolean ph) { return shiftCents(t, ph, 0, true); }
+
+    public long shiftCents(String t, boolean ph, double hours, boolean transport) {
         long sum = 0;
-        for (long v : parts(t, ph)) sum += v;
+        for (long v : parts(t, ph, hours, transport)) sum += v;
         return sum;
     }
 
     /** Rows of label, normal, public holiday. Last row is the total. Empty for leave. */
-    public List<String[]> rows(String t) {
+    public List<String[]> rows(String t) { return rows(t, 0, true); }
+
+    public List<String[]> rows(String t, double hours, boolean transport) {
         List<String[]> out = new ArrayList<>();
         if (!isWork(t)) return out;
-        long[] n = parts(t, false), p = parts(t, true);
+        long[] n = parts(t, false, hours, transport), p = parts(t, true, hours, transport);
         String[] names = {"Transport allowance", isNight(t) ? "Night allowance" : "Day allowance", "Meal allowance",
-                "OT extra", isOt(t) ? "OT pay" : "Holiday pay"};
+                "Extra meal (OT)", isOt(t) ? "OT pay" : "Holiday pay"};
         for (int i = 0; i < 5; i++) {
             if (i == 3 && !isOt(t)) continue;
+            if (i == 0 && !transport) { out.add(new String[]{names[0], "not paid", "not paid"}); continue; }
             out.add(new String[]{names[i], n[i] == 0 ? "–" : money(n[i]), p[i] == 0 ? "–" : money(p[i])});
         }
-        out.add(new String[]{"Total", money(shiftCents(t, false)), money(shiftCents(t, true))});
+        out.add(new String[]{"Total", money(shiftCents(t, false, hours, transport)), money(shiftCents(t, true, hours, transport))});
         return out;
     }
 
     /** One line showing the hours maths. */
-    public String note(String t) {
-        String base = num(r[OT_HOURS]) + " h × " + money(cents(BigDecimal.valueOf(r[HOURLY]))) + " × ";
+    public String note(String t) { return note(t, 0); }
+
+    public String note(String t, double hours) {
+        String base = num(hours > 0 ? hours : r[OT_HOURS]) + " h × " + money(cents(BigDecimal.valueOf(r[HOURLY]))) + " × ";
         BigDecimal m = baseMultiplier(t);
         if (m.signum() > 0) {
             return "OT pay = " + base + num(m.doubleValue()) + ". On a public holiday " + base
@@ -137,7 +151,7 @@ public final class Pay {
         }
         long[] small = {cents(BigDecimal.valueOf(r[TRANSPORT])), cents(BigDecimal.valueOf(r[MEAL])),
                 cents(BigDecimal.valueOf(r[OT_EXTRA]))};
-        String[] names = {"transport allowance", "meal allowance", "OT extra"};
+        String[] names = {"transport allowance", "meal allowance", "extra OT meal allowance"};
         for (int i = 0; i < small.length; i++) {
             if (small[i] > 0 && d % small[i] == 0 && d / small[i] <= 31) {
                 long n = d / small[i];
