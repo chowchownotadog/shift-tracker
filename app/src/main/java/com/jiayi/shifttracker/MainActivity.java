@@ -140,7 +140,7 @@ public class MainActivity extends Activity {
         else status = "Resting · no shifts in the next 60 days";
         hero.addView(text(status, 14, 0xFFCCFBF1));
         long earned = roster.earnedCents(pay, today, now);
-        TextView gross = text(Pay.money(pay.fixedCents() + earned), 34, 0xFFFFFFFF);
+        TextView gross = text(Pay.money(pay.basicCents() + earned), 34, 0xFFFFFFFF);
         gross.setTypeface(null, Typeface.BOLD);
         gross.setPadding(0, dp(6), 0, 0);
         hero.addView(gross);
@@ -200,7 +200,7 @@ public class MainActivity extends Activity {
         body.addView(grid);
 
         TextView total = text("Shifts starting in " + month.format(DateTimeFormatter.ofPattern("MMMM", Locale.ENGLISH))
-                + " pay " + Pay.money(monthTotal) + " (not counting basic and phone)", 13, MUTED);
+                + " pay " + Pay.money(monthTotal) + " (not counting basic)", 13, MUTED);
         total.setPadding(dp(4), dp(8), 0, dp(4));
         body.addView(total);
 
@@ -517,10 +517,10 @@ public class MainActivity extends Activity {
 
         LinearLayout hero = card(CARD);
         hero.addView(label("CYCLE GROSS SO FAR"));
-        TextView g = text(Pay.money(pay.fixedCents() + earned), 34, BRAND);
+        TextView g = text(Pay.money(pay.basicCents() + earned), 34, BRAND);
         g.setTypeface(null, Typeface.BOLD);
         hero.addView(g);
-        if (all != earned) hero.addView(text("If every scheduled shift is worked: " + Pay.money(pay.fixedCents() + all), 13, MUTED));
+        if (all != earned) hero.addView(text("If every scheduled shift is worked: " + Pay.money(pay.basicCents() + all), 13, MUTED));
         LocalDate payday = ce.withDayOfMonth(27);
         long days = ChronoUnit.DAYS.between(now.toLocalDate(), payday);
         hero.addView(text("Payday " + payday.format(DAY) + (days > 0 ? " · in " + days + (days == 1 ? " day" : " days")
@@ -530,11 +530,10 @@ public class MainActivity extends Activity {
         LinearLayout pair = row();
         LinearLayout split = card(CARD);
         split.addView(label("BASIC + SHIFTS"));
-        TextView sb = text(Pay.money(pay.fixedCents()), 18, INK);
+        TextView sb = text(Pay.money(pay.basicCents()), 18, INK);
         sb.setTypeface(null, Typeface.BOLD);
         split.addView(sb);
         split.addView(text("+ " + Pay.money(earned) + " shifts", 14, BRAND));
-        split.addView(text("basic " + Pay.money(pay.basicCents()) + " + phone " + Pay.money(Pay.TELEPHONE_CENTS), 12, MUTED));
         LinearLayout doneCard = card(CARD);
         doneCard.addView(label("SHIFTS DONE"));
         TextView dn = text(done + " of " + work, 18, INK);
@@ -614,6 +613,7 @@ public class MainActivity extends Activity {
                 sb.append(m.done).append(m.done == 1 ? " shift" : " shifts");
                 sb.append(" · ").append(m.ot).append(" OT");
                 if (m.ph > 0) sb.append(" · ").append(m.ph).append(" PH");
+                sb.append(" · incl. ").append(Pay.money(Pay.TELEPHONE_CENTS)).append(" phone");
                 if (m.leave > 0) sb.append(" · ").append(m.leave).append(" leave");
                 if (m.upcoming > 0) sb.append(" · ").append(m.upcoming).append(" to go");
                 sb.append("\nShifts ").append(Pay.money(m.shiftCents));
