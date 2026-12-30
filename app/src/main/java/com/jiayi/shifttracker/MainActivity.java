@@ -140,7 +140,7 @@ public class MainActivity extends Activity {
         else status = "Resting · no shifts in the next 60 days";
         hero.addView(text(status, 14, 0xFFCCFBF1));
         long earned = roster.earnedCents(pay, today, now);
-        TextView gross = text(Pay.money(pay.basicCents() + earned), 34, 0xFFFFFFFF);
+        TextView gross = text(Pay.money(pay.fixedCents() + earned), 34, 0xFFFFFFFF);
         gross.setTypeface(null, Typeface.BOLD);
         gross.setPadding(0, dp(6), 0, 0);
         hero.addView(gross);
@@ -200,7 +200,7 @@ public class MainActivity extends Activity {
         body.addView(grid);
 
         TextView total = text("Shifts starting in " + month.format(DateTimeFormatter.ofPattern("MMMM", Locale.ENGLISH))
-                + " pay " + Pay.money(monthTotal) + " (not counting basic)", 13, MUTED);
+                + " pay " + Pay.money(monthTotal) + " (not counting basic and phone)", 13, MUTED);
         total.setPadding(dp(4), dp(8), 0, dp(4));
         body.addView(total);
 
@@ -366,7 +366,8 @@ public class MainActivity extends Activity {
             }
             double len = adj[0] > 0 ? adj[0] : 12;
             endsAt.setText("Day shifts 9:00 am to " + LocalTime.of(9, 0).plusMinutes(Math.round(len * 60)).format(TIME)
-                    + ", night shifts from 9:00 pm. Amounts above include this.");
+                    + ", night shifts from 9:00 pm. Amounts above include this."
+                    + (Pay.shortShift(adj[0]) ? " Under 12 h: no day/night allowance." : ""));
         };
         relabel.run();
         ph.setOnCheckedChangeListener((b, on) -> relabel.run());
@@ -516,10 +517,10 @@ public class MainActivity extends Activity {
 
         LinearLayout hero = card(CARD);
         hero.addView(label("CYCLE GROSS SO FAR"));
-        TextView g = text(Pay.money(pay.basicCents() + earned), 34, BRAND);
+        TextView g = text(Pay.money(pay.fixedCents() + earned), 34, BRAND);
         g.setTypeface(null, Typeface.BOLD);
         hero.addView(g);
-        if (all != earned) hero.addView(text("If every scheduled shift is worked: " + Pay.money(pay.basicCents() + all), 13, MUTED));
+        if (all != earned) hero.addView(text("If every scheduled shift is worked: " + Pay.money(pay.fixedCents() + all), 13, MUTED));
         LocalDate payday = ce.withDayOfMonth(27);
         long days = ChronoUnit.DAYS.between(now.toLocalDate(), payday);
         hero.addView(text("Payday " + payday.format(DAY) + (days > 0 ? " · in " + days + (days == 1 ? " day" : " days")
@@ -529,10 +530,11 @@ public class MainActivity extends Activity {
         LinearLayout pair = row();
         LinearLayout split = card(CARD);
         split.addView(label("BASIC + SHIFTS"));
-        TextView sb = text(Pay.money(pay.basicCents()), 18, INK);
+        TextView sb = text(Pay.money(pay.fixedCents()), 18, INK);
         sb.setTypeface(null, Typeface.BOLD);
         split.addView(sb);
         split.addView(text("+ " + Pay.money(earned) + " shifts", 14, BRAND));
+        split.addView(text("basic " + Pay.money(pay.basicCents()) + " + phone " + Pay.money(Pay.TELEPHONE_CENTS), 12, MUTED));
         LinearLayout doneCard = card(CARD);
         doneCard.addView(label("SHIFTS DONE"));
         TextView dn = text(done + " of " + work, 18, INK);
@@ -605,7 +607,7 @@ public class MainActivity extends Activity {
                 TextView name = text(Pay.cycleLabel(at) + "  ·  paid " + Pay.cyclePayday(at).format(yf), 13, MUTED);
                 top.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
                 r.addView(top);
-                TextView g = text(Pay.money(pay.basicCents() + m.shiftCents), 20, BRAND);
+                TextView g = text(Pay.money(pay.fixedCents() + m.shiftCents), 20, BRAND);
                 g.setTypeface(null, Typeface.BOLD);
                 r.addView(g);
                 StringBuilder sb = new StringBuilder();
@@ -818,7 +820,10 @@ public class MainActivity extends Activity {
         List<String[]> rows = new ArrayList<>();
         rows.add(new String[]{"Basic salary", "", Pay.money(m.basic)});
         for (int i = 0; i < Roster.Parts.NAMES.length; i++) {
-            if (i == Roster.Parts.OT_PAY) rows.add(new String[]{"Allowances", "", Pay.money(m.allowances()), "b"});
+            if (i == Roster.Parts.OT_PAY) {
+                rows.add(new String[]{"Telephone allowance", "", Pay.money(m.telephone)});
+                rows.add(new String[]{"Allowances", "", Pay.money(m.allowances()), "b"});
+            }
             if (m.count[i] == 0) continue;
             rows.add(new String[]{Roster.Parts.NAMES[i], m.count[i] + "×", Pay.money(m.cents[i])});
         }
@@ -845,7 +850,7 @@ public class MainActivity extends Activity {
             line.addView(a, new LinearLayout.LayoutParams(0, -2, 1.2f));
             v.addView(line);
         }
-        TextView note = text("Allowances = transport + meal + day + night + extra meal on OT. OT pay includes the PH add-on on OT shifts.", 12, MUTED);
+        TextView note = text("Allowances = transport + meal + day + night + extra meal on OT + $20 telephone. Shifts under 12 h get no day/night allowance. OT pay includes the PH add-on on OT shifts.", 12, MUTED);
         note.setPadding(0, dp(10), 0, 0);
         v.addView(note);
         new AlertDialog.Builder(this).setTitle("App breakdown").setView(wrapScroll(v))

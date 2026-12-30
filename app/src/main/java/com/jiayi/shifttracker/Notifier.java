@@ -68,20 +68,20 @@ public class Notifier extends BroadcastReceiver {
             if (n.kind == 0) {
                 long earned = roster.earnedCents(pay, n.shift.date, now);
                 title = n.shift.type + " completed · " + Pay.money(n.shift.cents(pay));
-                text = "Cycle gross so far " + Pay.money(pay.basicCents() + earned) + " (basic + shifts "
+                text = "Cycle gross so far " + Pay.money(pay.fixedCents() + earned) + " (basic + phone + shifts "
                         + Pay.money(earned) + ")";
                 id = 1000 + n.shift.date.getDayOfYear();
             } else if (n.kind == 1) {
                 LocalDate cycle = n.at.toLocalDate().withDayOfMonth(15);
                 title = "Payday today";
-                text = "Expected " + Pay.money(pay.basicCents() + roster.scheduledCents(pay, cycle))
+                text = "Expected " + Pay.money(pay.fixedCents() + roster.scheduledCents(pay, cycle))
                         + " for " + Pay.cycleLabel(cycle);
                 id = 2;
             } else if (n.kind == 2) {
                 LocalDate cycle = n.at.toLocalDate().minusDays(1);
                 long shifts = roster.scheduledCents(pay, cycle);
                 title = "Pay period ended · " + Pay.cycleLabel(cycle);
-                text = "Gross " + Pay.money(pay.basicCents() + shifts) + " (basic + shifts " + Pay.money(shifts)
+                text = "Gross " + Pay.money(pay.fixedCents() + shifts) + " (basic + phone + shifts " + Pay.money(shifts)
                         + "). Paid on " + Pay.cyclePayday(cycle).format(MainActivity.DAY) + ".";
                 id = 3;
             } else {

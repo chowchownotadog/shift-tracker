@@ -18,6 +18,12 @@ public final class Pay {
     static final int BASIC = 0, HOURLY = 1, OT_HOURS = 2, TRANSPORT = 3, MEAL = 4, DAY = 5, NIGHT = 6,
             OT_EXTRA = 7, REST_X = 8, OFF_X = 9;
 
+    /** Telephone allowance, a fixed $20 once per pay cycle. */
+    public static final long TELEPHONE_CENTS = 2000;
+
+    /** A shift shorter than this many hours doesn't get the day/night allowance. */
+    public static final double FULL_SHIFT_HOURS = 12;
+
     /** Public holiday adds this to the multiplier. */
     public static final BigDecimal PH_ADD = BigDecimal.valueOf(2);
 
@@ -33,6 +39,12 @@ public final class Pay {
     public double rate(int i) { return r[i]; }
 
     public long basicCents() { return cents(BigDecimal.valueOf(r[BASIC])); }
+
+    /** Paid every cycle whatever the shifts: basic salary + telephone allowance. */
+    public long fixedCents() { return basicCents() + TELEPHONE_CENTS; }
+
+    /** One-off shift shorter than a full 12 hours (0 = normal full shift). */
+    public static boolean shortShift(double hours) { return hours > 0 && hours < FULL_SHIFT_HOURS; }
 
     public static boolean isLeave(String t) { return "AL".equals(t) || "MC".equals(t); }
 
@@ -73,7 +85,7 @@ public final class Pay {
         if (!isWork(t)) return z;
         double h = hours > 0 ? hours : r[OT_HOURS];
         if (transport) z[0] = cents(BigDecimal.valueOf(r[TRANSPORT]));
-        z[1] = cents(BigDecimal.valueOf(isNight(t) ? r[NIGHT] : r[DAY]));
+        if (!shortShift(hours)) z[1] = cents(BigDecimal.valueOf(isNight(t) ? r[NIGHT] : r[DAY]));
         z[2] = cents(BigDecimal.valueOf(r[MEAL]));
         if (isOt(t)) z[3] = cents(BigDecimal.valueOf(r[OT_EXTRA]));
         z[4] = cents(BigDecimal.valueOf(h).multiply(BigDecimal.valueOf(r[HOURLY])).multiply(multiplier(t, ph)));
@@ -100,6 +112,7 @@ public final class Pay {
         for (int i = 0; i < 5; i++) {
             if (i == 3 && !isOt(t)) continue;
             if (i == 0 && !transport) { out.add(new String[]{names[0], "not paid", "not paid"}); continue; }
+            if (i == 1 && shortShift(hours)) { out.add(new String[]{names[1], "not paid", "not paid"}); continue; }
             out.add(new String[]{names[i], n[i] == 0 ? "–" : money(n[i]), p[i] == 0 ? "–" : money(p[i])});
         }
         out.add(new String[]{"Total", money(shiftCents(t, false, hours, transport)), money(shiftCents(t, true, hours, transport))});
@@ -149,6 +162,7 @@ public final class Pay {
             if (d == shiftCents(t, true)) return "That's exactly one " + t + " shift on a public holiday (" + money(d)
                     + "). Check for a shift " + (diff > 0 ? "missing from" : "extra in") + " the app.";
         }
+        if (d == TELEPHONE_CENTS) return "That's exactly the telephone allowance (" + money(d) + "). The payslip pays " + more + ".";
         long[] small = {cents(BigDecimal.valueOf(r[TRANSPORT])), cents(BigDecimal.valueOf(r[MEAL])),
                 cents(BigDecimal.valueOf(r[OT_EXTRA]))};
         String[] names = {"transport allowance", "meal allowance", "extra OT meal allowance"};

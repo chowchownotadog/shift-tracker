@@ -129,12 +129,13 @@ public class PayTest {
             eq(2, pm.count[Roster.Parts.OT_PAY]);
             eq("$251.76", Pay.money(pm.cents[Roster.Parts.PH_PAY]));
             eq(1, pm.count[Roster.Parts.PH_PAY]);
-            eq("$550.00", Pay.money(pm.allowances()));
+            eq("$570.00", Pay.money(pm.allowances()));   // 550 shift allowances + 20 telephone
+            eq("$550.00", Pay.money(pm.shiftAllowances()));
             eq("$944.10", Pay.money(pm.otAndPh()));
             // The parts add up to the same shift pay as the rest of the app
             eq(Pay.money(ro.scheduledCents(pay, LocalDate.of(2026, 12, 20))), Pay.money(pm.shiftTotal()));
             eq("$1494.10", Pay.money(pm.shiftTotal()));  // 70+110+321.76+366.76+515.58+110
-            eq("$3494.10", Pay.money(pm.gross()));
+            eq("$3514.10", Pay.money(pm.gross()));      // 2000 + 20 phone + 1494.10
             Roster.Parts mid = ro.parts(pay, LocalDate.of(2026, 12, 20), LocalDateTime.of(2026, 12, 26, 12, 0));
             eq(3, mid.upcoming);
         }
@@ -149,9 +150,9 @@ public class PayTest {
         eq(true, pay.hint(5000).contains("2 × transport allowance"));
         eq(null, pay.hint(1));
         // One-off shift: OFF OT DAY training, 9am to 6pm, 9 OT hours, no transport
-        eq("$191.62", Pay.money(pay.shiftCents("OFF OT DAY", false, 9, false)));  // 40 + 5 + 5 + 9 x 10.49 x 1.5 (141.615 -> 141.62)
-        eq("$216.62", Pay.money(pay.shiftCents("OFF OT DAY", false, 9, true)));   // with transport
-        eq("$380.44", Pay.money(pay.shiftCents("OFF OT DAY", true, 9, false)));   // on a PH: 50 + 9 x 10.49 x 3.5 = 330.435 -> 330.44
+        eq("$151.62", Pay.money(pay.shiftCents("OFF OT DAY", false, 9, false)));  // under 12 h: no day allowance. 5 + 5 + 9 x 10.49 x 1.5 (141.615 -> 141.62)
+        eq("$176.62", Pay.money(pay.shiftCents("OFF OT DAY", false, 9, true)));   // with transport
+        eq("$340.44", Pay.money(pay.shiftCents("OFF OT DAY", true, 9, false)));   // on a PH: 10 + 9 x 10.49 x 3.5 = 330.435 -> 330.44
         eq("$263.82", Pay.money(pay.shiftCents("OFF OT DAY", false, 0, true)));   // 0 hours means normal
         eq("$45.00", Pay.money(pay.shiftCents("DAY", false, 0, false)));          // DAY without transport
         eq("$0.00", Pay.money(pay.shiftCents("AL", false, 9, false)));
@@ -165,23 +166,38 @@ public class PayTest {
             Roster ro = new Roster(t, new HashSet<>(), adj);
             Roster.Shift s = ro.at(tr);
             eq("2027-01-05T18:00", s.end());                                    // ends 6pm
-            eq("$191.62", Pay.money(s.cents(pay)));
+            eq("$151.62", Pay.money(s.cents(pay)));
             eq("9 h · no transport", s.specialLabel());
             eq("$263.82", Pay.money(ro.at(LocalDate.of(2027, 1, 6)).cents(pay)));
             eq("", ro.at(LocalDate.of(2027, 1, 6)).specialLabel());
             eq(null, ro.current(LocalDateTime.of(2027, 1, 5, 18, 30)));          // done by 6:30pm
-            eq("$191.62", Pay.money(ro.earnedCents(pay, tr, LocalDateTime.of(2027, 1, 5, 18, 0))));
+            eq("$151.62", Pay.money(ro.earnedCents(pay, tr, LocalDateTime.of(2027, 1, 5, 18, 0))));
             Roster.Parts pp = ro.parts(pay, tr, LocalDateTime.of(2027, 1, 20, 0, 0));
             eq(1, pp.count[Roster.Parts.TRANSPORT]);                            // only the normal shift
             eq("$25.00", Pay.money(pp.cents[Roster.Parts.TRANSPORT]));
             eq("$330.44", Pay.money(pp.cents[Roster.Parts.OT_PAY]));             // 141.62 + 188.82
             eq(Pay.money(ro.scheduledCents(pay, tr)), Pay.money(pp.shiftTotal()));
-            eq("$455.44", Pay.money(pp.shiftTotal()));                           // 191.62 + 263.82
+            eq("$415.44", Pay.money(pp.shiftTotal()));                           // 151.62 + 263.82
             java.util.List<String[]> rows = pay.rows("OFF OT DAY", 9, false);
             eq("not paid", rows.get(0)[1]);
             eq("$141.62", rows.get(4)[1]);
-            eq("$191.62", rows.get(5)[1]);
+            eq("$151.62", rows.get(5)[1]);
             eq(true, pay.note("OFF OT DAY", 9).startsWith("OT pay = 9 h"));
+            eq("not paid", rows.get(1)[1]);                                     // day allowance, short shift
+            eq(1, pp.count[Roster.Parts.DAY]);                                  // only the full shift
+            eq("$40.00", Pay.money(pp.cents[Roster.Parts.DAY]));
+            eq("$20.00", Pay.money(pp.telephone));
+            eq("$2435.44", Pay.money(pp.gross()));                              // 2000 + 20 + 415.44
+            eq(Pay.money(pp.shiftAllowances() + pp.telephone), Pay.money(pp.allowances()));
+        }
+        // Short shift rule: under 12 h drops day/night allowance; 12 h or more keeps it
+        eq("$215.95", Pay.money(pay.shiftCents("OFF OT NIGHT", false, 11.5, true)));  // 25 + 5 + 5 + 11.5 x 10.49 x 1.5 (180.9525 -> 180.95)
+        eq("$263.82", Pay.money(pay.shiftCents("OFF OT DAY", false, 12, true)));       // exactly 12 h: full pay
+        eq("$30.00", Pay.money(pay.shiftCents("DAY", false, 8, true)));                // normal DAY, 8 h: 25 + 5, no day allowance
+        eq("$2020.00", Pay.money(pay.fixedCents()));
+        eq(true, pay.hint(2000).contains("telephone allowance"));
+        eq(true, pay.hint(-2000).contains("less"));
+        {
         }
         System.out.println(n + " checks passed");
     }

@@ -125,10 +125,10 @@ public class ShiftWidget extends AppWidgetProvider {
             RemoteViews s = item(c, card[theme], ink, grey, accent, k);
             long earned = roster.earnedCents(pay, today, now);
             s.setTextViewText(R.id.label, "CYCLE GROSS · " + Pay.cycleLabel(today));
-            s.setTextViewText(R.id.big, Pay.money(pay.basicCents() + earned));
+            s.setTextViewText(R.id.big, Pay.money(pay.fixedCents() + earned));
             s.setTextColor(R.id.big, accent);
             s.setTextViewTextSize(R.id.big, TypedValue.COMPLEX_UNIT_SP, 30 * k);
-            s.setTextViewText(R.id.small, "Basic " + Pay.money(pay.basicCents()) + " + shifts " + Pay.money(earned));
+            s.setTextViewText(R.id.small, "Basic " + Pay.money(pay.basicCents()) + " + phone " + Pay.money(Pay.TELEPHONE_CENTS) + " + shifts " + Pay.money(earned));
             items.addItem(1, s);
         }
         if (Store.section(c, 2)) {

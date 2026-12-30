@@ -153,13 +153,16 @@ public final class Roster {
         public static final int TRANSPORT = 0, MEAL = 1, DAY = 2, NIGHT = 3, OT_EXTRA = 4, OT_PAY = 5, PH_PAY = 6;
         public final long[] cents = new long[7];
         public final int[] count = new int[7];
-        public long basic;
+        public long basic, telephone;
         public int shifts, upcoming;
 
-        public long allowances() { return cents[TRANSPORT] + cents[MEAL] + cents[DAY] + cents[NIGHT] + cents[OT_EXTRA]; }
+        /** Shift allowances only. */
+        public long shiftAllowances() { return cents[TRANSPORT] + cents[MEAL] + cents[DAY] + cents[NIGHT] + cents[OT_EXTRA]; }
+        /** All allowances, as on a payslip: shift allowances + telephone. */
+        public long allowances() { return shiftAllowances() + telephone; }
         public long otAndPh() { return cents[OT_PAY] + cents[PH_PAY]; }
-        public long shiftTotal() { return allowances() + otAndPh(); }
-        public long gross() { return basic + shiftTotal(); }
+        public long shiftTotal() { return shiftAllowances() + otAndPh(); }
+        public long gross() { return basic + telephone + shiftTotal(); }
 
         private void add(int i, long c) { if (c != 0) { cents[i] += c; count[i]++; } }
     }
@@ -167,6 +170,7 @@ public final class Roster {
     public Parts parts(Pay pay, LocalDate day, LocalDateTime now) {
         Parts m = new Parts();
         m.basic = pay.basicCents();
+        m.telephone = Pay.TELEPHONE_CENTS;
         for (Shift s : between(Pay.cycleStart(day), Pay.cycleEnd(day))) {
             if (!s.work()) continue;
             m.shifts++;
